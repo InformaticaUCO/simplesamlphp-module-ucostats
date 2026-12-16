@@ -29,6 +29,7 @@ final class SqlOutputAndRepositoryTest extends TestCase
         ]), $db);
 
         $now = time();
+        $old = $now - (400 * 86400);
 
         // Same user twice on SAML2 (ldap)
         $output->emit([
@@ -48,6 +49,17 @@ final class SqlOutputAndRepositoryTest extends TestCase
             'sp_name' => 'Example App',
             'auth' => 'ldap',
             'user_hash' => str_repeat('a', 32),
+        ]);
+
+        // Historical login (>365 days ago) to verify date filtering and retention purge
+        $output->emit([
+            'op' => RecordLogin::EVENT_LOGIN,
+            'time' => $old,
+            'protocol' => 'saml2',
+            'sp' => 'https://app.example.org/shibboleth',
+            'sp_name' => 'Example App',
+            'auth' => 'ldap',
+            'user_hash' => str_repeat('c', 32),
         ]);
 
         // Different user on OIDC (x509)
@@ -78,14 +90,31 @@ final class SqlOutputAndRepositoryTest extends TestCase
         self::assertSame(2, $dashboard['summary']['auth_methods_count']);
         self::assertSame(2, $dashboard['summary']['total_failures']);
 
-        // Filter by protocol + auth method
-        $x509Only = $repo->fetchDashboard(30, 'oidc', 'x509');
-        self::assertSame(1, $x509Only['summary']['total_logins']);
-        self::assertSame(1, $x509Only['summary']['unique_users']);
-        self::assertSame(2, $x509Only['summary']['total_failures']);
-        self::assertCount(1, $x509Only['top_services']);
-        self::assertSame('Portal OIDC', $x509Only['top_services'][0]['sp_name']);
+        // Drill-down by SP + custom date range
+        $today = gmdate('Y-m-d', $now);
+        $drilldown = $repo->fetchDashboard(30, null, null, 25, 1, $today, $today, '_client123');
+        self::assertSame(1, $drilldown['summary']['total_logins']);
+        self::assertSame('Portal OIDC', $drilldown['selected_sp_name']);
+        self::assertCount(1, $drilldown['top_services']);
+
+        // Search and sort by unique users
+        $searched = $repo->fetchDashboard(30, null, null, 25, 1, null, null, null, 'Portal', 'users');
+        self::assertCount(1, $searched['top_services']);
+        self::assertSame('_client123', $searched['top_services'][0]['sp']);
+
+        // Health check reports ok + tables_ready
+        $health = $repo->checkHealth();
+        self::assertTrue($health['ok']);
+        self::assertTrue($health['tables_ready']);
+
+        // Retention purge deletes old user row while preserving daily aggregate
+        $purged = $repo->purgeOldUsers(365);
+        self::assertSame(1, $purged);
+        $allTime = $repo->fetchDashboard(0);
+        self::assertSame(4, $allTime['summary']['total_logins']);
+        self::assertSame(2, $allTime['summary']['unique_users']);
     }
+
 
     public function testRepositoryHandlesMissingTablesGracefully(): void
     {

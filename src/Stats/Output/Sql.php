@@ -18,14 +18,18 @@ use Throwable;
 class Sql extends Output
 {
     private string $tablePrefix;
+
     private bool $autoMigrate;
+
     private bool $trackUniqueUsers;
 
     /** @var array<string, mixed>|null */
     private ?array $databaseConfig;
 
     private ?Database $db = null;
+
     private bool $schemaEnsured = false;
+
 
     public function __construct(Configuration $config, ?Database $database = null)
     {
@@ -41,6 +45,7 @@ class Sql extends Output
         $this->databaseConfig = $config->getOptionalArray('database', null);
         $this->db = $database;
     }
+
 
     /**
      * @param array<string, mixed> $data
@@ -72,6 +77,7 @@ class Sql extends Output
         }
     }
 
+
     private function getDatabase(): Database
     {
         if ($this->db !== null) {
@@ -86,13 +92,14 @@ class Sql extends Output
         return $this->db;
     }
 
+
     /**
      * @param array<string, mixed> $data
      */
     private function recordLogin(Database $db, string $day, array $data): void
     {
-        $protocol = mb_substr((string) ($data['protocol'] ?? 'unknown'), 0, 16);
-        $sp = mb_substr((string) ($data['sp'] ?? ''), 0, 255);
+        $protocol = mb_substr(is_string($data['protocol'] ?? null) ? $data['protocol'] : 'unknown', 0, 16);
+        $sp = mb_substr(is_string($data['sp'] ?? null) ? $data['sp'] : '', 0, 255);
         if ($sp === '') {
             return;
         }
@@ -100,7 +107,7 @@ class Sql extends Output
         $spName = isset($data['sp_name']) && is_string($data['sp_name']) && $data['sp_name'] !== ''
             ? mb_substr($data['sp_name'], 0, 255)
             : null;
-        $authMethod = mb_substr((string) ($data['auth'] ?? 'unknown'), 0, 64);
+        $authMethod = mb_substr(is_string($data['auth'] ?? null) ? $data['auth'] : 'unknown', 0, 64);
 
         $dailyTable = $db->applyPrefix($this->tablePrefix . 'daily');
         $isSqlite = $db->getDriver() === 'sqlite';
@@ -118,7 +125,7 @@ class Sql extends Output
                     'sp' => $sp,
                     'sp_name' => $spName,
                     'auth_method' => $authMethod,
-                ]
+                ],
             );
         } else {
             $db->write(
@@ -133,7 +140,7 @@ class Sql extends Output
                     'sp' => $sp,
                     'sp_name' => $spName,
                     'auth_method' => $authMethod,
-                ]
+                ],
             );
         }
 
@@ -150,18 +157,19 @@ class Sql extends Output
                     'sp' => $sp,
                     'auth_method' => $authMethod,
                     'user_hash' => mb_substr($userHash, 0, 64),
-                ]
+                ],
             );
         }
     }
+
 
     /**
      * @param array<string, mixed> $data
      */
     private function recordFailure(Database $db, string $day, array $data): void
     {
-        $authMethod = mb_substr((string) ($data['auth'] ?? 'unknown'), 0, 64);
-        $reason = mb_substr((string) ($data['reason'] ?? 'unknown'), 0, 64);
+        $authMethod = mb_substr(is_string($data['auth'] ?? null) ? $data['auth'] : 'unknown', 0, 64);
+        $reason = mb_substr(is_string($data['reason'] ?? null) ? $data['reason'] : 'unknown', 0, 64);
         $failuresTable = $db->applyPrefix($this->tablePrefix . 'failures');
 
         if ($db->getDriver() === 'sqlite') {
@@ -173,7 +181,7 @@ class Sql extends Output
                     'day' => $day,
                     'auth_method' => $authMethod,
                     'reason' => $reason,
-                ]
+                ],
             );
         } else {
             $db->write(
@@ -184,10 +192,11 @@ class Sql extends Output
                     'day' => $day,
                     'auth_method' => $authMethod,
                     'reason' => $reason,
-                ]
+                ],
             );
         }
     }
+
 
     private function ensureSchema(Database $db): void
     {
@@ -201,7 +210,8 @@ class Sql extends Output
             : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC';
         $dailyKeys = $isSqlite
             ? ''
-            : ",\n                KEY idx_{$this->tablePrefix}daily_sp (sp),\n                KEY idx_{$this->tablePrefix}daily_auth (auth_method, day)";
+            : ",\n                KEY idx_{$this->tablePrefix}daily_sp (sp),"
+                . "\n                KEY idx_{$this->tablePrefix}daily_auth (auth_method, day)";
         $usersKeys = $isSqlite
             ? ''
             : ",\n                KEY idx_{$this->tablePrefix}users_auth (auth_method, day)";
@@ -218,7 +228,7 @@ class Sql extends Output
                 auth_method VARCHAR(64) NOT NULL,
                 logins BIGINT UNSIGNED NOT NULL DEFAULT 0,
                 PRIMARY KEY (day, protocol, sp, auth_method){$dailyKeys}
-            ){$suffix}"
+            ){$suffix}",
         );
 
         if ($this->trackUniqueUsers) {
@@ -230,7 +240,7 @@ class Sql extends Output
                     auth_method VARCHAR(64) NOT NULL,
                     user_hash CHAR(32) NOT NULL,
                     PRIMARY KEY (day, protocol, sp, auth_method, user_hash){$usersKeys}
-                ){$suffix}"
+                ){$suffix}",
             );
         }
 
@@ -241,7 +251,7 @@ class Sql extends Output
                 reason VARCHAR(64) NOT NULL,
                 failures BIGINT UNSIGNED NOT NULL DEFAULT 0,
                 PRIMARY KEY (day, auth_method, reason){$failuresKeys}
-            ){$suffix}"
+            ){$suffix}",
         );
     }
 }

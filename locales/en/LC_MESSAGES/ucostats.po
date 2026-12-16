@@ -31,6 +31,15 @@ msgstr "Auth methods"
 msgid "Authentication methods"
 msgstr "Authentication methods"
 
+msgid "Clear"
+msgstr "Clear"
+
+msgid "Clear filter"
+msgstr "Clear filter"
+
+msgid "Custom"
+msgstr "Custom"
+
 msgid "Daily trend"
 msgstr "Daily trend"
 
@@ -45,6 +54,12 @@ msgstr "Export CSV"
 
 msgid "Failures"
 msgstr "Failures"
+
+msgid "Filtered by service"
+msgstr "Filtered by service"
+
+msgid "From"
+msgstr "From"
 
 msgid "Last 30 days"
 msgstr "Last 30 days"
@@ -97,6 +112,12 @@ msgstr "Protocol"
 msgid "Reason"
 msgstr "Reason"
 
+msgid "Search"
+msgstr "Search"
+
+msgid "Search services..."
+msgstr "Search services..."
+
 msgid "Service"
 msgstr "Service"
 
@@ -108,6 +129,9 @@ msgstr "Share"
 
 msgid "Showing %from%–%to% of %total%"
 msgstr "Showing %from%–%to% of %total%"
+
+msgid "To"
+msgstr "To"
 
 msgid "Total"
 msgstr "Total"

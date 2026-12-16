@@ -41,8 +41,25 @@ jobs:
     with:
       enable_eslinter: false
       enable_jsonlinter: true
-      enable_stylelinter: true
+      enable_stylelinter: false
       enable_yamllinter: true
+
+  stylelint:
+    name: Stylelint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Stylelint
+        run: npm install --no-save stylelint stylelint-config-standard
+
+      - name: Lint stylesheets
+        run: ./node_modules/.bin/stylelint -f verbose -c tools/linters/.stylelintrc.json 'public/**/*.css'
 
   unit-tests:
     name: PHP ${{ matrix.php }}

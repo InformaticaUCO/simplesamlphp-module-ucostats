@@ -10,19 +10,22 @@ use SimpleSAML\Database;
 use Throwable;
 
 /**
- * Read-only query repository for the ucostats Admin viewer.
+ * Read-only query repository (plus retention cleanup) for ucostats.
  * Completely agnostic of specific auth sources or protocols.
  */
 final class StatsRepository
 {
     private string $tablePrefix;
+
     private ?Database $db;
+
 
     public function __construct(?Database $database = null, string $tablePrefix = 'ssp_stats_')
     {
         $this->db = $database;
         $this->tablePrefix = preg_match('/^[A-Za-z0-9_]+$/', $tablePrefix) ? $tablePrefix : 'ssp_stats_';
     }
+
 
     public static function fromConfig(?Configuration $config = null): self
     {
@@ -41,12 +44,65 @@ final class StatsRepository
         return new self(null, $prefix);
     }
 
+
+    /**
+     * Checks whether the configured database is reachable (used by hook_sanitycheck).
+     *
+     * @return array{ok: bool, tables_ready: bool, error: ?string}
+     */
+    public function checkHealth(): array
+    {
+        try {
+            $db = $this->getDatabase();
+            $dailyTable = $db->applyPrefix($this->tablePrefix . 'daily');
+            return [
+                'ok' => true,
+                'tables_ready' => $this->tableExists($db, $dailyTable),
+                'error' => null,
+            ];
+        } catch (Throwable $e) {
+            return [
+                'ok' => false,
+                'tables_ready' => false,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+
+    /**
+     * Deletes rows from the daily_users table older than $retentionDays while preserving
+     * aggregated login counts in the daily table.
+     */
+    public function purgeOldUsers(int $retentionDays): int
+    {
+        if ($retentionDays <= 0) {
+            return 0;
+        }
+
+        $db = $this->getDatabase();
+        $usersTable = $db->applyPrefix($this->tablePrefix . 'daily_users');
+        if (!$this->tableExists($db, $usersTable)) {
+            return 0;
+        }
+
+        $cutoff = gmdate('Y-m-d', time() - ($retentionDays * 86400));
+        $deleted = $db->write(
+            "DELETE FROM {$usersTable} WHERE day < :cutoff",
+            ['cutoff' => $cutoff],
+        );
+
+        return is_int($deleted) ? $deleted : 0;
+    }
+
+
     /**
      * @return array{
      *     ready: bool,
      *     error: ?string,
      *     available_protocols: array<int, string>,
      *     available_auth_methods: array<int, string>,
+     *     selected_sp_name: ?string,
      *     summary: array{
      *         total_logins: int,
      *         unique_users: int,
@@ -55,7 +111,13 @@ final class StatsRepository
      *         total_failures: int
      *     },
      *     by_auth: array<int, array{auth_method: string, logins: int, unique_users: int, share: float}>,
-     *     top_services: array<int, array{protocol: string, sp: string, sp_name: ?string, logins: int, unique_users: int}>,
+     *     top_services: array<int, array{
+     *         protocol: string,
+     *         sp: string,
+     *         sp_name: ?string,
+     *         logins: int,
+     *         unique_users: int
+     *     }>,
      *     services_pagination: array{page: int, per_page: int, total: int, total_pages: int, from: int, to: int},
      *     daily_trend: array<int, array{day: string, total_logins: int, saml2_logins: int, oidc_logins: int}>,
      *     daily_pagination: array{page: int, per_page: int, total: int, total_pages: int, from: int, to: int},
@@ -68,6 +130,11 @@ final class StatsRepository
         ?string $authMethod = null,
         int $perPage = 25,
         int $page = 1,
+        ?string $from = null,
+        ?string $to = null,
+        ?string $sp = null,
+        ?string $search = null,
+        string $sort = 'logins',
     ): array {
         $emptyPagination = [
             'page' => 1,
@@ -83,6 +150,7 @@ final class StatsRepository
             'error' => null,
             'available_protocols' => [],
             'available_auth_methods' => [],
+            'selected_sp_name' => null,
             'summary' => [
                 'total_logins' => 0,
                 'unique_users' => 0,
@@ -113,19 +181,23 @@ final class StatsRepository
             return $empty;
         }
 
-        $since = $days > 0 ? gmdate('Y-m-d', time() - (($days - 1) * 86400)) : null;
+        $since = $from;
+        if ($since === null && $to === null && $days > 0) {
+            $since = gmdate('Y-m-d', time() - (($days - 1) * 86400));
+        }
+
         $hasUsersTable = $this->tableExists($db, $usersTable);
         $hasFailuresTable = $this->tableExists($db, $failuresTable);
 
         $availableProtocols = $db->read(
-            "SELECT DISTINCT protocol FROM {$dailyTable} ORDER BY protocol ASC"
+            "SELECT DISTINCT protocol FROM {$dailyTable} ORDER BY protocol ASC",
         )->fetchAll(PDO::FETCH_COLUMN);
 
         $availableAuthMethods = $db->read(
-            "SELECT DISTINCT auth_method FROM {$dailyTable} ORDER BY auth_method ASC"
+            "SELECT DISTINCT auth_method FROM {$dailyTable} ORDER BY auth_method ASC",
         )->fetchAll(PDO::FETCH_COLUMN);
 
-        [$whereSql, $params] = $this->buildFilters($since, $protocol, $authMethod);
+        [$whereSql, $params] = $this->buildFilters($since, $to, $protocol, $authMethod, $sp);
 
         // 1. Summary totals
         $serviceExpr = $db->getDriver() === 'sqlite'
@@ -136,23 +208,29 @@ final class StatsRepository
                 COALESCE(SUM(logins), 0) AS total_logins,
                 COUNT(DISTINCT {$serviceExpr}) AS active_services,
                 COUNT(DISTINCT auth_method) AS auth_methods_count,
-                COUNT(DISTINCT day) AS active_days
+                COUNT(DISTINCT day) AS active_days,
+                MAX(sp_name) AS sample_sp_name
              FROM {$dailyTable} {$whereSql}",
-            $params
-        )->fetch(PDO::FETCH_ASSOC) ?: [];
+            $params,
+        )->fetch(PDO::FETCH_ASSOC);
+        $sumRow = is_array($sumRow) ? $sumRow : [];
 
         $totalLogins = (int) ($sumRow['total_logins'] ?? 0);
         $activeServices = (int) ($sumRow['active_services'] ?? 0);
         $authMethodsCount = (int) ($sumRow['auth_methods_count'] ?? 0);
         $activeDays = (int) ($sumRow['active_days'] ?? 0);
+        $sampleSpName = $sumRow['sample_sp_name'] ?? null;
+        $selectedSpName = $sp !== null && $sp !== '' && is_string($sampleSpName) && $sampleSpName !== ''
+            ? $sampleSpName
+            : null;
 
         $uniqueUsers = 0;
         if ($hasUsersTable) {
             $uRow = $db->read(
                 "SELECT COUNT(DISTINCT user_hash) AS cnt FROM {$usersTable} {$whereSql}",
-                $params
-            )->fetch(PDO::FETCH_ASSOC) ?: [];
-            $uniqueUsers = (int) ($uRow['cnt'] ?? 0);
+                $params,
+            )->fetch(PDO::FETCH_ASSOC);
+            $uniqueUsers = is_array($uRow) ? (int) ($uRow['cnt'] ?? 0) : 0;
         }
 
         // 2. Breakdown by auth method
@@ -161,7 +239,7 @@ final class StatsRepository
              FROM {$dailyTable} {$whereSql}
              GROUP BY auth_method
              ORDER BY logins DESC",
-            $params
+            $params,
         )->fetchAll(PDO::FETCH_ASSOC);
 
         $usersByAuth = [];
@@ -170,7 +248,7 @@ final class StatsRepository
                 "SELECT auth_method, COUNT(DISTINCT user_hash) AS cnt
                  FROM {$usersTable} {$whereSql}
                  GROUP BY auth_method",
-                $params
+                $params,
             )->fetchAll(PDO::FETCH_ASSOC);
             foreach ($uaRows as $row) {
                 $usersByAuth[(string) $row['auth_method']] = (int) $row['cnt'];
@@ -189,41 +267,73 @@ final class StatsRepository
             ];
         }
 
-        // 3. Services (paginated when perPage > 0, or all rows when perPage <= 0)
-        $servicesPagination = $this->buildPagination($activeServices, $perPage, $page);
+        // 3. Services (optional search filter + sort by logins or unique_users + pagination)
+        $cleanSearch = ($search !== null && trim($search) !== '') ? trim($search) : null;
+        [$svcWhereSql, $svcParams] = $this->buildFilters($since, $to, $protocol, $authMethod, $sp, $cleanSearch, 'd.');
+
+        $matchingServices = $activeServices;
+        if ($cleanSearch !== null) {
+            $svcCountExpr = $db->getDriver() === 'sqlite'
+                ? "d.protocol || ':' || d.sp"
+                : "CONCAT(d.protocol, ':', d.sp)";
+            $cntRow = $db->read(
+                "SELECT COUNT(DISTINCT {$svcCountExpr}) AS cnt FROM {$dailyTable} d {$svcWhereSql}",
+                $svcParams,
+            )->fetch(PDO::FETCH_ASSOC);
+            $matchingServices = is_array($cntRow) ? (int) ($cntRow['cnt'] ?? 0) : 0;
+        }
+
+        $servicesPagination = $this->buildPagination($matchingServices, $perPage, $page);
+        $servicesOffset = ($servicesPagination['page'] - 1) * $servicesPagination['per_page'];
         $servicesLimitSql = $perPage > 0
-            ? sprintf('LIMIT %d OFFSET %d', $servicesPagination['per_page'], ($servicesPagination['page'] - 1) * $servicesPagination['per_page'])
+            ? sprintf('LIMIT %d OFFSET %d', $servicesPagination['per_page'], $servicesOffset)
             : '';
 
-        $serviceRows = $db->read(
-            "SELECT
-                protocol,
-                sp,
-                MAX(sp_name) AS sp_name,
-                SUM(logins) AS logins
-             FROM {$dailyTable} {$whereSql}
-             GROUP BY protocol, sp
-             ORDER BY logins DESC
-             {$servicesLimitSql}",
-            $params
-        )->fetchAll(PDO::FETCH_ASSOC);
+        $orderBySql = ($sort === 'users' && $hasUsersTable)
+            ? 'unique_users DESC, logins DESC'
+            : 'logins DESC, unique_users DESC';
 
-        $usersByService = [];
         if ($hasUsersTable) {
-            $usRows = $db->read(
-                "SELECT protocol, sp, COUNT(DISTINCT user_hash) AS cnt
-                 FROM {$usersTable} {$whereSql}
-                 GROUP BY protocol, sp",
-                $params
+            [$uWhereSql, $uParams] = $this->buildFilters($since, $to, $protocol, $authMethod, $sp, null, '', 'u_');
+            $joinParams = array_merge($svcParams, $uParams);
+            $serviceRows = $db->read(
+                "SELECT
+                    d.protocol,
+                    d.sp,
+                    MAX(d.sp_name) AS sp_name,
+                    SUM(d.logins) AS logins,
+                    COALESCE(u.unique_users, 0) AS unique_users
+                 FROM {$dailyTable} d
+                 LEFT JOIN (
+                     SELECT protocol, sp, COUNT(DISTINCT user_hash) AS unique_users
+                     FROM {$usersTable} {$uWhereSql}
+                     GROUP BY protocol, sp
+                 ) u ON u.protocol = d.protocol AND u.sp = d.sp
+                 {$svcWhereSql}
+                 GROUP BY d.protocol, d.sp, u.unique_users
+                 ORDER BY {$orderBySql}
+                 {$servicesLimitSql}",
+                $joinParams,
             )->fetchAll(PDO::FETCH_ASSOC);
-            foreach ($usRows as $row) {
-                $usersByService[$row['protocol'] . "\0" . $row['sp']] = (int) $row['cnt'];
-            }
+        } else {
+            $serviceRows = $db->read(
+                "SELECT
+                    d.protocol,
+                    d.sp,
+                    MAX(d.sp_name) AS sp_name,
+                    SUM(d.logins) AS logins,
+                    0 AS unique_users
+                 FROM {$dailyTable} d
+                 {$svcWhereSql}
+                 GROUP BY d.protocol, d.sp
+                 ORDER BY logins DESC
+                 {$servicesLimitSql}",
+                $svcParams,
+            )->fetchAll(PDO::FETCH_ASSOC);
         }
 
         $topServices = [];
         foreach ($serviceRows as $row) {
-            $key = $row['protocol'] . "\0" . $row['sp'];
             $topServices[] = [
                 'protocol' => (string) $row['protocol'],
                 'sp' => (string) $row['sp'],
@@ -231,14 +341,15 @@ final class StatsRepository
                     ? $row['sp_name']
                     : null,
                 'logins' => (int) $row['logins'],
-                'unique_users' => $usersByService[$key] ?? 0,
+                'unique_users' => (int) ($row['unique_users'] ?? 0),
             ];
         }
 
         // 4. Daily trend (paginated when perPage > 0)
         $dailyPagination = $this->buildPagination($activeDays, $perPage, $page);
+        $dailyOffset = ($dailyPagination['page'] - 1) * $dailyPagination['per_page'];
         $dailyLimitSql = $perPage > 0
-            ? sprintf('LIMIT %d OFFSET %d', $dailyPagination['per_page'], ($dailyPagination['page'] - 1) * $dailyPagination['per_page'])
+            ? sprintf('LIMIT %d OFFSET %d', $dailyPagination['per_page'], $dailyOffset)
             : '';
 
         $trendRows = $db->read(
@@ -251,7 +362,7 @@ final class StatsRepository
              GROUP BY day
              ORDER BY day DESC
              {$dailyLimitSql}",
-            $params
+            $params,
         )->fetchAll(PDO::FETCH_ASSOC);
 
         $dailyTrend = [];
@@ -268,13 +379,13 @@ final class StatsRepository
         $failures = [];
         $totalFailures = 0;
         if ($hasFailuresTable) {
-            [$failWhere, $failParams] = $this->buildFilters($since, null, $authMethod);
+            [$failWhere, $failParams] = $this->buildFilters($since, $to, null, $authMethod, null);
             $failRows = $db->read(
                 "SELECT auth_method, reason, SUM(failures) AS failures
                  FROM {$failuresTable} {$failWhere}
                  GROUP BY auth_method, reason
                  ORDER BY failures DESC",
-                $failParams
+                $failParams,
             )->fetchAll(PDO::FETCH_ASSOC);
             foreach ($failRows as $row) {
                 $count = (int) $row['failures'];
@@ -292,6 +403,7 @@ final class StatsRepository
             'error' => null,
             'available_protocols' => array_map('strval', $availableProtocols),
             'available_auth_methods' => array_map('strval', $availableAuthMethods),
+            'selected_sp_name' => $selectedSpName,
             'summary' => [
                 'total_logins' => $totalLogins,
                 'unique_users' => $uniqueUsers,
@@ -307,6 +419,7 @@ final class StatsRepository
             'failures' => $failures,
         ];
     }
+
 
     /**
      * @return array{page: int, per_page: int, total: int, total_pages: int, from: int, to: int}
@@ -340,6 +453,7 @@ final class StatsRepository
         ];
     }
 
+
     private function getDatabase(): Database
     {
         if ($this->db !== null) {
@@ -349,6 +463,7 @@ final class StatsRepository
         $this->db = Database::getInstance();
         return $this->db;
     }
+
 
     private function tableExists(Database $db, string $table): bool
     {
@@ -360,27 +475,60 @@ final class StatsRepository
         }
     }
 
+
     /**
      * @return array{0: string, 1: array<string, string>}
      */
-    private function buildFilters(?string $since, ?string $protocol, ?string $authMethod): array
-    {
+    private function buildFilters(
+        ?string $since,
+        ?string $until,
+        ?string $protocol,
+        ?string $authMethod,
+        ?string $sp,
+        ?string $search = null,
+        string $colPrefix = '',
+        string $paramPrefix = '',
+    ): array {
         $clauses = [];
         $params = [];
 
-        if ($since !== null) {
-            $clauses[] = 'day >= :since';
-            $params['since'] = $since;
+        if ($since !== null && $since !== '') {
+            $key = $paramPrefix . 'since';
+            $clauses[] = "{$colPrefix}day >= :{$key}";
+            $params[$key] = $since;
+        }
+
+        if ($until !== null && $until !== '') {
+            $key = $paramPrefix . 'until';
+            $clauses[] = "{$colPrefix}day <= :{$key}";
+            $params[$key] = $until;
         }
 
         if ($protocol !== null && $protocol !== '') {
-            $clauses[] = 'protocol = :protocol';
-            $params['protocol'] = $protocol;
+            $key = $paramPrefix . 'protocol';
+            $clauses[] = "{$colPrefix}protocol = :{$key}";
+            $params[$key] = $protocol;
         }
 
         if ($authMethod !== null && $authMethod !== '') {
-            $clauses[] = 'auth_method = :auth_method';
-            $params['auth_method'] = $authMethod;
+            $key = $paramPrefix . 'auth_method';
+            $clauses[] = "{$colPrefix}auth_method = :{$key}";
+            $params[$key] = $authMethod;
+        }
+
+        if ($sp !== null && $sp !== '') {
+            $key = $paramPrefix . 'sp';
+            $clauses[] = "{$colPrefix}sp = :{$key}";
+            $params[$key] = $sp;
+        }
+
+        if ($search !== null && $search !== '') {
+            $spKey = $paramPrefix . 'search_sp';
+            $nameKey = $paramPrefix . 'search_name';
+            $like = '%' . $search . '%';
+            $clauses[] = "({$colPrefix}sp LIKE :{$spKey} OR {$colPrefix}sp_name LIKE :{$nameKey})";
+            $params[$spKey] = $like;
+            $params[$nameKey] = $like;
         }
 
         $sql = $clauses !== [] ? 'WHERE ' . implode(' AND ', $clauses) : '';

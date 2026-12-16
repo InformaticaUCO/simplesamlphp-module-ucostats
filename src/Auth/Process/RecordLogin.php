@@ -19,16 +19,25 @@ use Throwable;
 class RecordLogin extends ProcessingFilter
 {
     public const string EVENT_LOGIN = 'ucostats:login';
+
     public const string EVENT_FAILURE = 'ucostats:auth_failure';
 
+
     private ?string $protocol = null;
+
     private ?string $multiauthId = null;
+
     private string $userAttribute = 'uid';
+
     private ?string $hashSalt = null;
+
     private bool $trackUniqueUsers = true;
+
+    private bool $resolveRequesterId = true;
 
     /** @var array<int, string> */
     private array $ignoreSps = [];
+
 
     /**
      * @param array<string, mixed> $config
@@ -46,7 +55,11 @@ class RecordLogin extends ProcessingFilter
             $this->multiauthId = $config['multiauth_id'];
         }
 
-        if (isset($config['user_attribute']) && is_string($config['user_attribute']) && $config['user_attribute'] !== '') {
+        if (
+            isset($config['user_attribute'])
+            && is_string($config['user_attribute'])
+            && $config['user_attribute'] !== ''
+        ) {
             $this->userAttribute = $config['user_attribute'];
         }
 
@@ -58,13 +71,18 @@ class RecordLogin extends ProcessingFilter
             $this->trackUniqueUsers = (bool) $config['track_unique_users'];
         }
 
+        if (array_key_exists('resolve_requester_id', $config)) {
+            $this->resolveRequesterId = (bool) $config['resolve_requester_id'];
+        }
+
         if (isset($config['ignore_sps']) && is_array($config['ignore_sps'])) {
             $this->ignoreSps = array_values(array_filter(
                 $config['ignore_sps'],
-                static fn(mixed $v): bool => is_string($v) && $v !== ''
+                static fn(mixed $v): bool => is_string($v) && $v !== '',
             ));
         }
     }
+
 
     /**
      * @param array<string, mixed> &$state
@@ -72,7 +90,7 @@ class RecordLogin extends ProcessingFilter
     public function process(array &$state): void
     {
         try {
-            $sp = $this->resolveSp($state);
+            [$sp, $fromRequesterId] = $this->resolveSp($state);
             if ($sp === '' || in_array($sp, $this->ignoreSps, true)) {
                 return;
             }
@@ -82,7 +100,7 @@ class RecordLogin extends ProcessingFilter
             $event = [
                 'protocol' => $protocol,
                 'sp' => $sp,
-                'sp_name' => $this->resolveSpName($state),
+                'sp_name' => $fromRequesterId ? null : $this->resolveSpName($state),
                 'auth' => $this->resolveAuthMethod($state),
             ];
 
@@ -99,30 +117,64 @@ class RecordLogin extends ProcessingFilter
         }
     }
 
+
     /**
+     * Resolves the originating SP entityID. Per SAML 2.0 Core §3.4.1.5, the first
+     * RequesterID in a proxied AuthnRequest identifies the originating SP.
+     *
      * @param array<string, mixed> $state
+     * @return array{0: string, 1: bool}
      */
-    private function resolveSp(array $state): string
+    private function resolveSp(array $state): array
     {
-        $sp = $state['Destination']['entityid'] ?? null;
-        if (!is_string($sp) || $sp === '') {
+        if (
+            $this->resolveRequesterId
+            && isset($state['saml:RequesterID'])
+            && is_array($state['saml:RequesterID'])
+        ) {
+            foreach ($state['saml:RequesterID'] as $requesterId) {
+                if (is_string($requesterId) && trim($requesterId) !== '') {
+                    return [mb_substr(trim($requesterId), 0, 255), true];
+                }
+            }
+        }
+
+        $sp = null;
+        if (isset($state['Destination']) && is_array($state['Destination'])) {
+            $sp = $state['Destination']['entityid'] ?? null;
+        }
+        if (
+            (!is_string($sp) || $sp === '')
+            && isset($state['Oidc'])
+            && is_array($state['Oidc'])
+            && isset($state['Oidc']['RelyingPartyMetadata'])
+            && is_array($state['Oidc']['RelyingPartyMetadata'])
+        ) {
             $sp = $state['Oidc']['RelyingPartyMetadata']['id'] ?? null;
         }
 
-        return is_string($sp) ? mb_substr(trim($sp), 0, 255) : '';
+        return [is_string($sp) ? mb_substr(trim($sp), 0, 255) : '', false];
     }
+
 
     /**
      * @param array<string, mixed> $state
      */
     private function resolveSpName(array $state): ?string
     {
-        $oidcName = $state['Oidc']['RelyingPartyMetadata']['name'] ?? null;
-        if (is_string($oidcName) && trim($oidcName) !== '') {
-            return mb_substr(trim($oidcName), 0, 255);
+        if (
+            isset($state['Oidc'])
+            && is_array($state['Oidc'])
+            && isset($state['Oidc']['RelyingPartyMetadata'])
+            && is_array($state['Oidc']['RelyingPartyMetadata'])
+        ) {
+            $oidcName = $state['Oidc']['RelyingPartyMetadata']['name'] ?? null;
+            if (is_string($oidcName) && trim($oidcName) !== '') {
+                return mb_substr(trim($oidcName), 0, 255);
+            }
         }
 
-        $destination = $state['Destination'] ?? [];
+        $destination = $state['Destination'] ?? null;
         if (!is_array($destination)) {
             return null;
         }
@@ -149,6 +201,7 @@ class RecordLogin extends ProcessingFilter
         return null;
     }
 
+
     /**
      * Resolves the effective auth source. If multiauth was used, resolves the
      * delegated child source from session automatically (or via explicit multiauth_id).
@@ -157,9 +210,17 @@ class RecordLogin extends ProcessingFilter
      */
     protected function resolveAuthMethod(array $state): string
     {
-        $authority = isset($state['Authority']) && is_string($state['Authority']) && $state['Authority'] !== ''
-            ? $state['Authority']
-            : null;
+        $authority = null;
+        if (
+            isset($state['Source'])
+            && is_array($state['Source'])
+            && is_string($state['Source']['auth'] ?? null)
+            && $state['Source']['auth'] !== ''
+        ) {
+            $authority = $state['Source']['auth'];
+        } elseif (isset($state['Authority']) && is_string($state['Authority']) && $state['Authority'] !== '') {
+            $authority = $state['Authority'];
+        }
 
         $candidateMultiAuthId = $this->multiauthId ?? $authority;
 
@@ -182,11 +243,21 @@ class RecordLogin extends ProcessingFilter
         return 'unknown';
     }
 
+
     /**
      * @param array<string, mixed> $state
      */
     private function resolveUserHash(array $state): ?string
     {
+        if (
+            !isset($state['Attributes'])
+            || !is_array($state['Attributes'])
+            || !isset($state['Attributes'][$this->userAttribute])
+            || !is_array($state['Attributes'][$this->userAttribute])
+        ) {
+            return null;
+        }
+
         $uid = $state['Attributes'][$this->userAttribute][0] ?? null;
         if (!is_string($uid) || trim($uid) === '') {
             return null;

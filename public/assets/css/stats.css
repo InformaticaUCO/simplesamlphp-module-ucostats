@@ -1,9 +1,55 @@
-.ucostats-filters {
+.ucostats-filters-card {
+  background: #fafafa;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.ucostats-filters-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.85rem;
+}
+
+.ucostats-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.ucostats-field label {
+  font-size: 0.8em;
+  font-weight: 600;
+  color: #555;
+  margin: 0;
+}
+
+.ucostats-field select,
+.ucostats-field input[type="date"] {
+  margin: 0;
+}
+
+.ucostats-filter-actions {
+  display: flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 1.25rem;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.ucostats-custom-dates-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.85rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e5e5e5;
+}
+
+.is-hidden {
+  display: none;
 }
 
 .ucostats-kpis {
@@ -174,4 +220,61 @@ nav.ucostats-tabs a.ucostats-tab.is-active:focus {
   align-items: center;
   gap: 0.4rem;
   margin: 0;
+}
+
+.ucostats-active-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 1rem;
+  border: 1px solid #c5d9f1;
+  border-radius: 4px;
+  background-color: #f3f6fb;
+}
+
+table.ucostats-table a.ucostats-sp-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  padding: 0;
+  background-color: transparent;
+}
+
+table.ucostats-table a.ucostats-sp-link:hover,
+table.ucostats-table a.ucostats-sp-link:focus {
+  padding: 0;
+  color: #1565c0;
+  background-color: transparent;
+  text-decoration: underline;
+}
+
+.ucostats-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.85rem;
+}
+
+.ucostats-search-input {
+  min-width: 240px;
+}
+
+table.ucostats-table th a.ucostats-sort-link {
+  color: inherit;
+  text-decoration: none;
+  padding: 0;
+  background-color: transparent;
+}
+
+table.ucostats-table th a.ucostats-sort-link:hover,
+table.ucostats-table th a.ucostats-sort-link:focus,
+table.ucostats-table th a.ucostats-sort-link.is-active {
+  padding: 0;
+  color: #1565c0;
+  background-color: transparent;
+  text-decoration: underline;
 }

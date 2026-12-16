@@ -18,7 +18,7 @@ admin_cfg=$(fetch -fL "$base/module.php/admin/")
 grep -q 'module.php/ucostats/stats' <<< "$admin_cfg" || fail "ucostats link missing from Admin -> Configuration"
 
 # 3. Verify CSV export endpoint responds with valid headers
-csv=$(fetch -fL "$base/module.php/ucostats/stats/export.csv?days=30")
+csv=$(fetch -fL "$base/module.php/ucostats/stats/export?days=30")
 head -n 1 <<< "$csv" | grep -q '^protocol,sp,sp_name,logins,unique_users' \
     || fail "CSV export missing expected header"
 
