@@ -17,8 +17,20 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class StatsControllerTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        Configuration::clearInternalState();
+    }
+
+
     public function testExportCsvReturnsValidFilteredCsv(): void
     {
+        $config = Configuration::loadFromArray([
+            'baseurlpath' => 'https://localhost/simplesaml/',
+            'secretsalt' => 'test-salt',
+        ]);
+        Configuration::setPreLoadedConfig($config, 'config.php');
+
         $db = Database::getInstance(Configuration::loadFromArray([
             'database.dsn' => 'sqlite::memory:',
             'database.username' => null,
@@ -26,8 +38,9 @@ final class StatsControllerTest extends TestCase
             'database.persistent' => false,
         ]));
 
+        $prefix = 'ssp_stats_ctrl_';
         $output = new Sql(Configuration::loadFromArray([
-            'table_prefix' => 'ssp_stats_',
+            'table_prefix' => $prefix,
             'auto_migrate' => true,
             'track_unique_users' => true,
         ]), $db);
@@ -55,16 +68,11 @@ final class StatsControllerTest extends TestCase
         $authUtils = $this->createMock(Utils\Auth::class);
         $authUtils->expects(self::once())->method('requireAdmin');
 
-        $config = Configuration::loadFromArray([
-            'baseurlpath' => 'http://localhost/simplesaml/',
-            'secretsalt' => 'test-salt',
-        ]);
-
         $controller = new StatsController(
             $config,
             $authUtils,
             new Menu(),
-            new StatsRepository($db, 'ssp_stats_'),
+            new StatsRepository($db, $prefix),
         );
 
         $request = Request::create('/stats/export', 'GET', [

@@ -5,10 +5,30 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\Module\ucostats;
 
 use PHPUnit\Framework\TestCase;
+use SimpleSAML\Configuration;
 use SimpleSAML\Module\ucostats\Auth\Process\RecordLogin;
 
 final class RecordLoginTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        $_SERVER['REQUEST_URI'] = '/simplesaml/';
+        Configuration::setPreLoadedConfig(
+            Configuration::loadFromArray([
+                'baseurlpath' => 'https://localhost/simplesaml/',
+                'secretsalt' => 'test-salt',
+            ]),
+            'config.php',
+        );
+    }
+
+
+    protected function tearDown(): void
+    {
+        Configuration::clearInternalState();
+    }
+
+
     public function testResolvesStandardRequesterIdAndSourceAuth(): void
     {
         $filter = new class (['protocol' => 'saml2', 'hash_salt' => 'test-salt'], null) extends RecordLogin {

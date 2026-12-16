@@ -9,7 +9,21 @@
 {% endblock %}
 
 {% block content %}
-    {%- include "@admin/includes/menu.twig" %}
+    {% if menu is defined and menu is not empty %}
+        <div class="pure-g frontpage-menu">
+            <div class="pure-u-1">
+                <div class="pure-menu pure-menu-horizontal wrapping-menu">
+                    <ul class="pure-menu-list">
+                        {% for id, option in menu %}
+                            <li class="pure-menu-item{% if frontpage_section == id %} pure-menu-selected{% endif %}">
+                                <a href="{{ option.url }}" class="pure-menu-link">{{ option.name|trans }}</a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    {% endif %}
 
     {% set baseQuery = 'days=' ~ (periodValue|url_encode)
         ~ '&from=' ~ (from|url_encode)
