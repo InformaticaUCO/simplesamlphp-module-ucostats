@@ -175,3 +175,32 @@ nav.ucostats-tabs a.ucostats-tab.is-active:focus {
   gap: 0.4rem;
   margin: 0;
 }
+
+.ucostats-active-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  margin-bottom: 1rem;
+  border: 1px solid #c5d9f1;
+  border-radius: 4px;
+  background-color: #f3f6fb;
+}
+
+table.ucostats-table a.ucostats-sp-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  padding: 0;
+  background-color: transparent;
+}
+
+table.ucostats-table a.ucostats-sp-link:hover,
+table.ucostats-table a.ucostats-sp-link:focus {
+  padding: 0;
+  color: #1565c0;
+  background-color: transparent;
+  text-decoration: underline;
+}

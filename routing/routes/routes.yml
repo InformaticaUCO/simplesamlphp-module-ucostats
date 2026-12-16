@@ -7,7 +7,7 @@ ucostats-index:
   methods: [GET]
 
 ucostats-export-csv:
-  path: /stats/export.csv
+  path: /stats/export
   defaults:
     _controller: 'SimpleSAML\Module\ucostats\Controller\StatsController::exportCsv'
   methods: [GET]
