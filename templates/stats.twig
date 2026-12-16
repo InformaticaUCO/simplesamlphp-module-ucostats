@@ -1,70 +1,112 @@
 {% set pagetitle = 'Usage statistics'|trans %}
+{% set frontpage_section = 'main' %}
 {% extends "base.twig" %}
 
 {% block preload %}
+<link rel="stylesheet" href="{{ asset('css/admin.css', 'admin') }}">
 <link rel="stylesheet" href="{{ asset('css/stats.css', 'ucostats') }}">
+<script src="{{ asset('js/stats.js', 'ucostats') }}" defer></script>
 {% endblock %}
 
 {% block content %}
-    {% set baseQuery = 'days=' ~ days
+    {%- include "@admin/includes/menu.twig" %}
+
+    {% set baseQuery = 'days=' ~ (periodValue|url_encode)
         ~ '&from=' ~ (from|url_encode)
         ~ '&to=' ~ (to|url_encode)
         ~ '&protocol=' ~ (protocol|url_encode)
         ~ '&auth=' ~ (authMethod|url_encode)
         ~ '&sp=' ~ (sp|url_encode)
+        ~ '&q=' ~ (search|url_encode)
+        ~ '&sort=' ~ (sort|url_encode)
         ~ '&per_page=' ~ perPage %}
-    {% set queryWithoutSp = 'days=' ~ days
+    {% set queryWithoutSp = 'days=' ~ (periodValue|url_encode)
         ~ '&from=' ~ (from|url_encode)
         ~ '&to=' ~ (to|url_encode)
         ~ '&protocol=' ~ (protocol|url_encode)
         ~ '&auth=' ~ (authMethod|url_encode)
+        ~ '&q=' ~ (search|url_encode)
+        ~ '&sort=' ~ (sort|url_encode)
+        ~ '&per_page=' ~ perPage %}
+    {% set queryWithoutSearch = 'days=' ~ (periodValue|url_encode)
+        ~ '&from=' ~ (from|url_encode)
+        ~ '&to=' ~ (to|url_encode)
+        ~ '&protocol=' ~ (protocol|url_encode)
+        ~ '&auth=' ~ (authMethod|url_encode)
+        ~ '&sp=' ~ (sp|url_encode)
+        ~ '&sort=' ~ (sort|url_encode)
+        ~ '&per_page=' ~ perPage %}
+    {% set queryWithoutSort = 'days=' ~ (periodValue|url_encode)
+        ~ '&from=' ~ (from|url_encode)
+        ~ '&to=' ~ (to|url_encode)
+        ~ '&protocol=' ~ (protocol|url_encode)
+        ~ '&auth=' ~ (authMethod|url_encode)
+        ~ '&sp=' ~ (sp|url_encode)
+        ~ '&q=' ~ (search|url_encode)
         ~ '&per_page=' ~ perPage %}
 
     <h2>{{ pagetitle }}</h2>
 
-    <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-filters">
+    <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-filters-card">
         <input type="hidden" name="tab" value="{{ tab }}">
         <input type="hidden" name="per_page" value="{{ perPage }}">
         {% if sp != '' %}
             <input type="hidden" name="sp" value="{{ sp }}">
         {% endif %}
 
-        <label for="ucostats-days">{{ 'Period'|trans }}:</label>
-        <select id="ucostats-days" name="days">
-            <option value="7" {{ days == 7 ? 'selected' : '' }}>{{ 'Last 7 days'|trans }}</option>
-            <option value="30" {{ days == 30 ? 'selected' : '' }}>{{ 'Last 30 days'|trans }}</option>
-            <option value="90" {{ days == 90 ? 'selected' : '' }}>{{ 'Last 90 days'|trans }}</option>
-            <option value="365" {{ days == 365 ? 'selected' : '' }}>{{ 'Last 365 days'|trans }}</option>
-            <option value="0" {{ days == 0 ? 'selected' : '' }}>{{ 'All time'|trans }}</option>
-        </select>
+        <div class="ucostats-filters-row">
+            <div class="ucostats-field">
+                <label for="ucostats-days">{{ 'Period'|trans }}</label>
+                <select id="ucostats-days" name="days">
+                    <option value="7" {{ periodValue == '7' ? 'selected' : '' }}>{{ 'Last 7 days'|trans }}</option>
+                    <option value="30" {{ periodValue == '30' ? 'selected' : '' }}>{{ 'Last 30 days'|trans }}</option>
+                    <option value="90" {{ periodValue == '90' ? 'selected' : '' }}>{{ 'Last 90 days'|trans }}</option>
+                    <option value="365" {{ periodValue == '365' ? 'selected' : '' }}>{{ 'Last 365 days'|trans }}</option>
+                    <option value="0" {{ periodValue == '0' ? 'selected' : '' }}>{{ 'All time'|trans }}</option>
+                    <option value="custom" {{ periodValue == 'custom' ? 'selected' : '' }}>{{ 'Custom'|trans }}</option>
+                </select>
+            </div>
 
-        <label for="ucostats-from">{{ 'From'|trans }}:</label>
-        <input id="ucostats-from" type="date" name="from" value="{{ from }}">
+            <div class="ucostats-field">
+                <label for="ucostats-protocol">{{ 'Protocol'|trans }}</label>
+                <select id="ucostats-protocol" name="protocol">
+                    <option value="" {{ protocol == '' ? 'selected' : '' }}>{{ 'All'|trans }}</option>
+                    {% set protocols = dashboard.available_protocols is not empty ? dashboard.available_protocols : ['saml2', 'oidc'] %}
+                    {% for p in protocols %}
+                        <option value="{{ p }}" {{ protocol == p ? 'selected' : '' }}>{{ p|upper }}</option>
+                    {% endfor %}
+                </select>
+            </div>
 
-        <label for="ucostats-to">{{ 'To'|trans }}:</label>
-        <input id="ucostats-to" type="date" name="to" value="{{ to }}">
+            <div class="ucostats-field">
+                <label for="ucostats-auth">{{ 'Auth method'|trans }}</label>
+                <select id="ucostats-auth" name="auth">
+                    <option value="" {{ authMethod == '' ? 'selected' : '' }}>{{ 'All'|trans }}</option>
+                    {% for m in dashboard.available_auth_methods %}
+                        <option value="{{ m }}" {{ authMethod == m ? 'selected' : '' }}>{{ m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
 
-        <label for="ucostats-protocol">{{ 'Protocol'|trans }}:</label>
-        <select id="ucostats-protocol" name="protocol">
-            <option value="" {{ protocol == '' ? 'selected' : '' }}>{{ 'All'|trans }}</option>
-            {% set protocols = dashboard.available_protocols is not empty ? dashboard.available_protocols : ['saml2', 'oidc'] %}
-            {% for p in protocols %}
-                <option value="{{ p }}" {{ protocol == p ? 'selected' : '' }}>{{ p|upper }}</option>
-            {% endfor %}
-        </select>
+            <div class="ucostats-filter-actions">
+                <button type="submit" class="pure-button pure-button-primary">{{ 'Apply'|trans }}</button>
+                {% if dashboard.ready %}
+                    <a href="{{ exportUrl }}" class="pure-button">{{ 'Export CSV'|trans }}</a>
+                {% endif %}
+            </div>
+        </div>
 
-        <label for="ucostats-auth">{{ 'Auth method'|trans }}:</label>
-        <select id="ucostats-auth" name="auth">
-            <option value="" {{ authMethod == '' ? 'selected' : '' }}>{{ 'All'|trans }}</option>
-            {% for m in dashboard.available_auth_methods %}
-                <option value="{{ m }}" {{ authMethod == m ? 'selected' : '' }}>{{ m }}</option>
-            {% endfor %}
-        </select>
+        <div id="ucostats-custom-dates" class="ucostats-custom-dates-row {{ periodValue != 'custom' ? 'is-hidden' : '' }}">
+            <div class="ucostats-field">
+                <label for="ucostats-from">{{ 'From'|trans }}</label>
+                <input id="ucostats-from" type="date" name="from" value="{{ from }}">
+            </div>
 
-        <button type="submit" class="pure-button pure-button-primary">{{ 'Apply'|trans }}</button>
-        {% if dashboard.ready %}
-            <a href="{{ exportUrl }}" class="pure-button">{{ 'Export CSV'|trans }}</a>
-        {% endif %}
+            <div class="ucostats-field">
+                <label for="ucostats-to">{{ 'To'|trans }}</label>
+                <input id="ucostats-to" type="date" name="to" value="{{ to }}">
+            </div>
+        </div>
     </form>
 
     {% if sp != '' %}
@@ -150,7 +192,7 @@
                         {% for row in dashboard.by_auth %}
                             <tr>
                                 <td>
-                                    <a href="{{ statsUrl }}?tab=overview&amp;days={{ days }}&amp;from={{ from|url_encode }}&amp;to={{ to|url_encode }}&amp;protocol={{ protocol|url_encode }}&amp;auth={{ row.auth_method|url_encode }}&amp;sp={{ sp|url_encode }}&amp;per_page={{ perPage }}">
+                                    <a href="{{ statsUrl }}?tab=overview&amp;days={{ periodValue|url_encode }}&amp;from={{ from|url_encode }}&amp;to={{ to|url_encode }}&amp;protocol={{ protocol|url_encode }}&amp;auth={{ row.auth_method|url_encode }}&amp;sp={{ sp|url_encode }}&amp;per_page={{ perPage }}">
                                         <code>{{ row.auth_method }}</code>
                                     </a>
                                 </td>
@@ -205,6 +247,23 @@
 
         {% elseif tab == 'services' %}
             {% set pg = dashboard.services_pagination %}
+            <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-search-bar">
+                <input type="hidden" name="tab" value="services">
+                <input type="hidden" name="days" value="{{ periodValue }}">
+                <input type="hidden" name="from" value="{{ from }}">
+                <input type="hidden" name="to" value="{{ to }}">
+                <input type="hidden" name="protocol" value="{{ protocol }}">
+                <input type="hidden" name="auth" value="{{ authMethod }}">
+                <input type="hidden" name="sp" value="{{ sp }}">
+                <input type="hidden" name="sort" value="{{ sort }}">
+                <input type="hidden" name="per_page" value="{{ perPage }}">
+                <input type="search" name="q" value="{{ search }}" placeholder="{{ 'Search services...'|trans }}" class="ucostats-search-input">
+                <button type="submit" class="pure-button">{{ 'Search'|trans }}</button>
+                {% if search != '' %}
+                    <a href="{{ statsUrl }}?tab=services&amp;{{ queryWithoutSearch }}" class="pure-button">{{ 'Clear'|trans }}</a>
+                {% endif %}
+            </form>
+
             {% if dashboard.top_services is empty %}
                 <p><em>{{ 'No data in selected period.'|trans }}</em></p>
             {% else %}
@@ -213,8 +272,16 @@
                         <tr>
                             <th>{{ 'Protocol'|trans }}</th>
                             <th>{{ 'Service'|trans }}</th>
-                            <th class="ucostats-num">{{ 'Logins'|trans }}</th>
-                            <th class="ucostats-num">{{ 'Unique users'|trans }}</th>
+                            <th class="ucostats-num">
+                                <a href="{{ statsUrl }}?tab=services&amp;{{ queryWithoutSort }}&amp;sort=logins" class="ucostats-sort-link {{ sort == 'logins' ? 'is-active' : '' }}">
+                                    {{ 'Logins'|trans }}{% if sort == 'logins' %} &#9662;{% endif %}
+                                </a>
+                            </th>
+                            <th class="ucostats-num">
+                                <a href="{{ statsUrl }}?tab=services&amp;{{ queryWithoutSort }}&amp;sort=users" class="ucostats-sort-link {{ sort == 'users' ? 'is-active' : '' }}">
+                                    {{ 'Unique users'|trans }}{% if sort == 'users' %} &#9662;{% endif %}
+                                </a>
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -242,12 +309,14 @@
                     </span>
                     <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-perpage-form">
                         <input type="hidden" name="tab" value="services">
-                        <input type="hidden" name="days" value="{{ days }}">
+                        <input type="hidden" name="days" value="{{ periodValue }}">
                         <input type="hidden" name="from" value="{{ from }}">
                         <input type="hidden" name="to" value="{{ to }}">
                         <input type="hidden" name="protocol" value="{{ protocol }}">
                         <input type="hidden" name="auth" value="{{ authMethod }}">
                         <input type="hidden" name="sp" value="{{ sp }}">
+                        <input type="hidden" name="q" value="{{ search }}">
+                        <input type="hidden" name="sort" value="{{ sort }}">
                         <label for="ucostats-per-page-services">{{ 'Per page'|trans }}:</label>
                         <select id="ucostats-per-page-services" name="per_page">
                             {% for opt in perPageOptions %}
@@ -309,7 +378,7 @@
                     </span>
                     <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-perpage-form">
                         <input type="hidden" name="tab" value="daily">
-                        <input type="hidden" name="days" value="{{ days }}">
+                        <input type="hidden" name="days" value="{{ periodValue }}">
                         <input type="hidden" name="from" value="{{ from }}">
                         <input type="hidden" name="to" value="{{ to }}">
                         <input type="hidden" name="protocol" value="{{ protocol }}">

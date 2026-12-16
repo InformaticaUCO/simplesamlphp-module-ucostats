@@ -97,6 +97,16 @@ final class SqlOutputAndRepositoryTest extends TestCase
         self::assertSame('Portal OIDC', $drilldown['selected_sp_name']);
         self::assertCount(1, $drilldown['top_services']);
 
+        // Search and sort by unique users
+        $searched = $repo->fetchDashboard(30, null, null, 25, 1, null, null, null, 'Portal', 'users');
+        self::assertCount(1, $searched['top_services']);
+        self::assertSame('_client123', $searched['top_services'][0]['sp']);
+
+        // Health check reports ok + tables_ready
+        $health = $repo->checkHealth();
+        self::assertTrue($health['ok']);
+        self::assertTrue($health['tables_ready']);
+
         // Retention purge deletes old user row while preserving daily aggregate
         $purged = $repo->purgeOldUsers(365);
         self::assertSame(1, $purged);

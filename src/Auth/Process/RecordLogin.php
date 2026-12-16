@@ -119,6 +119,9 @@ class RecordLogin extends ProcessingFilter
 
 
     /**
+     * Resolves the originating SP entityID. Per SAML 2.0 Core §3.4.1.5, the first
+     * RequesterID in a proxied AuthnRequest identifies the originating SP.
+     *
      * @param array<string, mixed> $state
      * @return array{0: string, 1: bool}
      */
@@ -207,9 +210,12 @@ class RecordLogin extends ProcessingFilter
      */
     protected function resolveAuthMethod(array $state): string
     {
-        $authority = isset($state['Authority']) && is_string($state['Authority']) && $state['Authority'] !== ''
-            ? $state['Authority']
-            : null;
+        $authority = null;
+        if (isset($state['Source']) && is_array($state['Source']) && is_string($state['Source']['auth'] ?? null) && $state['Source']['auth'] !== '') {
+            $authority = $state['Source']['auth'];
+        } elseif (isset($state['Authority']) && is_string($state['Authority']) && $state['Authority'] !== '') {
+            $authority = $state['Authority'];
+        }
 
         $candidateMultiAuthId = $this->multiauthId ?? $authority;
 

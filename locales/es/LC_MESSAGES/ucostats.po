@@ -31,8 +31,14 @@ msgstr "Métodos de autenticación"
 msgid "Authentication methods"
 msgstr "Métodos de autenticación"
 
+msgid "Clear"
+msgstr "Limpiar"
+
 msgid "Clear filter"
 msgstr "Quitar filtro"
+
+msgid "Custom"
+msgstr "Personalizado"
 
 msgid "Daily trend"
 msgstr "Evolución diaria"
@@ -105,6 +111,12 @@ msgstr "Protocolo"
 
 msgid "Reason"
 msgstr "Motivo"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Search services..."
+msgstr "Buscar servicios..."
 
 msgid "Service"
 msgstr "Servicio"

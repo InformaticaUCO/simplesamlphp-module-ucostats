@@ -25,6 +25,8 @@ final class StatsController
 
     private const array ALLOWED_PER_PAGE = [25, 50, 100, 250];
 
+    private const array ALLOWED_SORTS = ['logins', 'users'];
+
 
     private Configuration $config;
 
@@ -52,18 +54,22 @@ final class StatsController
     {
         $this->authUtils->requireAdmin();
 
-        $days = $this->parseDays($request);
-        $from = $this->parseDate($request, 'from');
-        $to = $this->parseDate($request, 'to');
+        $isCustomRange = $this->isCustomRange($request);
+        $days = $isCustomRange ? 0 : $this->parseDays($request);
+        $from = $isCustomRange ? $this->parseDate($request, 'from') : '';
+        $to = $isCustomRange ? $this->parseDate($request, 'to') : '';
         $protocol = $this->parseIdentifier($request, 'protocol', 16);
         $authMethod = $this->parseIdentifier($request, 'auth', 64);
         $sp = $this->parseSp($request);
+        $search = $this->parseSearch($request);
+        $sort = $this->parseSort($request);
         $tab = $this->parseTab($request);
         $perPage = $this->parsePerPage($request);
         $page = $this->parsePage($request);
 
         $effectivePerPage = $tab === 'overview' ? 10 : $perPage;
         $effectivePage = $tab === 'overview' ? 1 : $page;
+        $effectiveSearch = $tab === 'services' && $search !== '' ? $search : null;
 
         $data = $this->repository->fetchDashboard(
             $days,
@@ -74,6 +80,8 @@ final class StatsController
             $from !== '' ? $from : null,
             $to !== '' ? $to : null,
             $sp !== '' ? $sp : null,
+            $effectiveSearch,
+            $sort,
         );
 
         $maxDaily = 0;
@@ -83,13 +91,18 @@ final class StatsController
             }
         }
 
+        $periodValue = $isCustomRange ? 'custom' : (string) $days;
+
         $t = new Template($this->config, 'ucostats:stats.twig');
         $t->data['days'] = $days;
+        $t->data['periodValue'] = $periodValue;
         $t->data['from'] = $from;
         $t->data['to'] = $to;
         $t->data['protocol'] = $protocol;
         $t->data['authMethod'] = $authMethod;
         $t->data['sp'] = $sp;
+        $t->data['search'] = $search;
+        $t->data['sort'] = $sort;
         $t->data['tab'] = $tab;
         $t->data['perPage'] = $perPage;
         $t->data['perPageOptions'] = self::ALLOWED_PER_PAGE;
@@ -97,12 +110,14 @@ final class StatsController
         $t->data['maxDaily'] = max(1, $maxDaily);
         $t->data['statsUrl'] = Module::getModuleURL('ucostats/stats');
         $t->data['exportUrl'] = Module::getModuleURL('ucostats/stats/export', array_filter([
-            'days' => (string) $days,
+            'days' => $periodValue,
             'from' => $from,
             'to' => $to,
             'protocol' => $protocol,
             'auth' => $authMethod,
             'sp' => $sp,
+            'q' => $search,
+            'sort' => $sort,
         ], static fn(string $v): bool => $v !== ''));
 
         $this->menu->addOption('logout', $this->authUtils->getAdminLogoutURL(), Translate::noop('Log out'));
@@ -115,12 +130,15 @@ final class StatsController
     {
         $this->authUtils->requireAdmin();
 
-        $days = $this->parseDays($request);
-        $from = $this->parseDate($request, 'from');
-        $to = $this->parseDate($request, 'to');
+        $isCustomRange = $this->isCustomRange($request);
+        $days = $isCustomRange ? 0 : $this->parseDays($request);
+        $from = $isCustomRange ? $this->parseDate($request, 'from') : '';
+        $to = $isCustomRange ? $this->parseDate($request, 'to') : '';
         $protocol = $this->parseIdentifier($request, 'protocol', 16);
         $authMethod = $this->parseIdentifier($request, 'auth', 64);
         $sp = $this->parseSp($request);
+        $search = $this->parseSearch($request);
+        $sort = $this->parseSort($request);
 
         $data = $this->repository->fetchDashboard(
             $days,
@@ -131,6 +149,8 @@ final class StatsController
             $from !== '' ? $from : null,
             $to !== '' ? $to : null,
             $sp !== '' ? $sp : null,
+            $search !== '' ? $search : null,
+            $sort,
         );
 
         $handle = fopen('php://temp', 'r+');
@@ -159,6 +179,17 @@ final class StatsController
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
         ]);
+    }
+
+
+    private function isCustomRange(Request $request): bool
+    {
+        $rawDays = strtolower(trim((string) $request->query->get('days', '')));
+        if ($rawDays === 'custom') {
+            return true;
+        }
+
+        return $rawDays === '' && ($this->parseDate($request, 'from') !== '' || $this->parseDate($request, 'to') !== '');
     }
 
 
@@ -227,5 +258,24 @@ final class StatsController
         }
 
         return mb_substr($raw, 0, 255);
+    }
+
+
+    private function parseSearch(Request $request): string
+    {
+        $raw = trim((string) $request->query->get('q', ''));
+        if ($raw === '') {
+            return '';
+        }
+
+        return mb_substr($raw, 0, 100);
+    }
+
+
+    private function parseSort(Request $request): string
+    {
+        $raw = strtolower(trim((string) $request->query->get('sort', 'logins')));
+
+        return in_array($raw, self::ALLOWED_SORTS, true) ? $raw : 'logins';
     }
 }

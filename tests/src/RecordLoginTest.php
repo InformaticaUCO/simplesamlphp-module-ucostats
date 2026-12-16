@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Test\Module\ucostats;
+
+use PHPUnit\Framework\TestCase;
+use SimpleSAML\Module\ucostats\Auth\Process\RecordLogin;
+
+final class RecordLoginTest extends TestCase
+{
+    public function testResolvesStandardRequesterIdAndSourceAuth(): void
+    {
+        $filter = new class (['protocol' => 'saml2', 'hash_salt' => 'test-salt'], null) extends RecordLogin {
+            /**
+             * @param array<string, mixed> $state
+             */
+            public function exposeAuthMethod(array $state): string
+            {
+                return $this->resolveAuthMethod($state);
+            }
+        };
+
+        $auth = $filter->exposeAuthMethod([
+            'Source' => ['auth' => 'ldap'],
+            'Destination' => ['entityid' => 'https://hub.example.org/'],
+            'saml:RequesterID' => ['https://sp.example.org/shibboleth', 'https://proxy.example.org/'],
+        ]);
+
+        self::assertSame('ldap', $auth);
+    }
+
+
+    public function testFallsBackToAuthorityWhenSourceAuthMissing(): void
+    {
+        $filter = new class (['protocol' => 'oidc', 'hash_salt' => 'test-salt'], null) extends RecordLogin {
+            /**
+             * @param array<string, mixed> $state
+             */
+            public function exposeAuthMethod(array $state): string
+            {
+                return $this->resolveAuthMethod($state);
+            }
+        };
+
+        self::assertSame('default-sp', $filter->exposeAuthMethod(['Authority' => 'default-sp']));
+        self::assertSame('unknown', $filter->exposeAuthMethod([]));
+    }
+}
