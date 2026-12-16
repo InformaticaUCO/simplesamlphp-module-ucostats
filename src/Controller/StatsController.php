@@ -138,7 +138,7 @@ final class StatsController
             return new Response('Unable to generate CSV', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
-        fputcsv($handle, ['protocol', 'sp', 'sp_name', 'logins', 'unique_users']);
+        fputcsv($handle, ['protocol', 'sp', 'sp_name', 'logins', 'unique_users'], ',', '"', '');
         foreach ($data['top_services'] as $row) {
             fputcsv($handle, [
                 $row['protocol'],
@@ -146,7 +146,7 @@ final class StatsController
                 $row['sp_name'] ?? '',
                 $row['logins'],
                 $row['unique_users'],
-            ]);
+            ], ',', '"', '');
         }
 
         rewind($handle);
