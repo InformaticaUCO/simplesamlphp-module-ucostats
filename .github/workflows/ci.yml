@@ -37,7 +37,7 @@ jobs:
   linter:
     name: 'Linter'
 
-    uses: simplesamlphp/simplesamlphp-test-framework/.github/workflows/reusable_linter.yml@v1.11.7
+    uses: simplesamlphp/simplesamlphp-test-framework/.github/workflows/reusable_linter.yml@v2.0.1
     with:
       enable_eslinter: false
       enable_jsonlinter: true
