@@ -211,7 +211,12 @@ class RecordLogin extends ProcessingFilter
     protected function resolveAuthMethod(array $state): string
     {
         $authority = null;
-        if (isset($state['Source']) && is_array($state['Source']) && is_string($state['Source']['auth'] ?? null) && $state['Source']['auth'] !== '') {
+        if (
+            isset($state['Source'])
+            && is_array($state['Source'])
+            && is_string($state['Source']['auth'] ?? null)
+            && $state['Source']['auth'] !== ''
+        ) {
             $authority = $state['Source']['auth'];
         } elseif (isset($state['Authority']) && is_string($state['Authority']) && $state['Authority'] !== '') {
             $authority = $state['Authority'];

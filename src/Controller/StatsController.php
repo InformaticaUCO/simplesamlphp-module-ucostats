@@ -189,7 +189,8 @@ final class StatsController
             return true;
         }
 
-        return $rawDays === '' && ($this->parseDate($request, 'from') !== '' || $this->parseDate($request, 'to') !== '');
+        return $rawDays === ''
+            && ($this->parseDate($request, 'from') !== '' || $this->parseDate($request, 'to') !== '');
     }
 
 

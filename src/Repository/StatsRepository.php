@@ -219,13 +219,9 @@ final class StatsRepository
         $activeServices = (int) ($sumRow['active_services'] ?? 0);
         $authMethodsCount = (int) ($sumRow['auth_methods_count'] ?? 0);
         $activeDays = (int) ($sumRow['active_days'] ?? 0);
-        $selectedSpName = (
-            $sp !== null
-            && $sp !== ''
-            && is_string($sumRow['sample_sp_name'] ?? null)
-            && $sumRow['sample_sp_name'] !== ''
-        )
-            ? $sumRow['sample_sp_name']
+        $sampleSpName = $sumRow['sample_sp_name'] ?? null;
+        $selectedSpName = $sp !== null && $sp !== '' && is_string($sampleSpName) && $sampleSpName !== ''
+            ? $sampleSpName
             : null;
 
         $uniqueUsers = 0;
