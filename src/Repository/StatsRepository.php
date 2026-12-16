@@ -1,0 +1,389 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SimpleSAML\Module\ucostats\Repository;
+
+use PDO;
+use SimpleSAML\Configuration;
+use SimpleSAML\Database;
+use Throwable;
+
+/**
+ * Read-only query repository for the ucostats Admin viewer.
+ * Completely agnostic of specific auth sources or protocols.
+ */
+final class StatsRepository
+{
+    private string $tablePrefix;
+    private ?Database $db;
+
+    public function __construct(?Database $database = null, string $tablePrefix = 'ssp_stats_')
+    {
+        $this->db = $database;
+        $this->tablePrefix = preg_match('/^[A-Za-z0-9_]+$/', $tablePrefix) ? $tablePrefix : 'ssp_stats_';
+    }
+
+    public static function fromConfig(?Configuration $config = null): self
+    {
+        $cfg = $config ?? Configuration::getInstance();
+        $prefix = 'ssp_stats_';
+
+        foreach ($cfg->getOptionalArray('statistics.out', []) as $out) {
+            if (is_array($out) && ($out['class'] ?? null) === 'ucostats:Sql') {
+                if (isset($out['table_prefix']) && is_string($out['table_prefix'])) {
+                    $prefix = $out['table_prefix'];
+                }
+                break;
+            }
+        }
+
+        return new self(null, $prefix);
+    }
+
+    /**
+     * @return array{
+     *     ready: bool,
+     *     error: ?string,
+     *     available_protocols: array<int, string>,
+     *     available_auth_methods: array<int, string>,
+     *     summary: array{
+     *         total_logins: int,
+     *         unique_users: int,
+     *         active_services: int,
+     *         auth_methods_count: int,
+     *         total_failures: int
+     *     },
+     *     by_auth: array<int, array{auth_method: string, logins: int, unique_users: int, share: float}>,
+     *     top_services: array<int, array{protocol: string, sp: string, sp_name: ?string, logins: int, unique_users: int}>,
+     *     services_pagination: array{page: int, per_page: int, total: int, total_pages: int, from: int, to: int},
+     *     daily_trend: array<int, array{day: string, total_logins: int, saml2_logins: int, oidc_logins: int}>,
+     *     daily_pagination: array{page: int, per_page: int, total: int, total_pages: int, from: int, to: int},
+     *     failures: array<int, array{auth_method: string, reason: string, failures: int}>
+     * }
+     */
+    public function fetchDashboard(
+        int $days,
+        ?string $protocol = null,
+        ?string $authMethod = null,
+        int $perPage = 25,
+        int $page = 1,
+    ): array {
+        $emptyPagination = [
+            'page' => 1,
+            'per_page' => max(1, $perPage),
+            'total' => 0,
+            'total_pages' => 1,
+            'from' => 0,
+            'to' => 0,
+        ];
+
+        $empty = [
+            'ready' => false,
+            'error' => null,
+            'available_protocols' => [],
+            'available_auth_methods' => [],
+            'summary' => [
+                'total_logins' => 0,
+                'unique_users' => 0,
+                'active_services' => 0,
+                'auth_methods_count' => 0,
+                'total_failures' => 0,
+            ],
+            'by_auth' => [],
+            'top_services' => [],
+            'services_pagination' => $emptyPagination,
+            'daily_trend' => [],
+            'daily_pagination' => $emptyPagination,
+            'failures' => [],
+        ];
+
+        try {
+            $db = $this->getDatabase();
+        } catch (Throwable $e) {
+            $empty['error'] = $e->getMessage();
+            return $empty;
+        }
+
+        $dailyTable = $db->applyPrefix($this->tablePrefix . 'daily');
+        $usersTable = $db->applyPrefix($this->tablePrefix . 'daily_users');
+        $failuresTable = $db->applyPrefix($this->tablePrefix . 'failures');
+
+        if (!$this->tableExists($db, $dailyTable)) {
+            return $empty;
+        }
+
+        $since = $days > 0 ? gmdate('Y-m-d', time() - (($days - 1) * 86400)) : null;
+        $hasUsersTable = $this->tableExists($db, $usersTable);
+        $hasFailuresTable = $this->tableExists($db, $failuresTable);
+
+        $availableProtocols = $db->read(
+            "SELECT DISTINCT protocol FROM {$dailyTable} ORDER BY protocol ASC"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        $availableAuthMethods = $db->read(
+            "SELECT DISTINCT auth_method FROM {$dailyTable} ORDER BY auth_method ASC"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        [$whereSql, $params] = $this->buildFilters($since, $protocol, $authMethod);
+
+        // 1. Summary totals
+        $serviceExpr = $db->getDriver() === 'sqlite'
+            ? "protocol || ':' || sp"
+            : "CONCAT(protocol, ':', sp)";
+        $sumRow = $db->read(
+            "SELECT
+                COALESCE(SUM(logins), 0) AS total_logins,
+                COUNT(DISTINCT {$serviceExpr}) AS active_services,
+                COUNT(DISTINCT auth_method) AS auth_methods_count,
+                COUNT(DISTINCT day) AS active_days
+             FROM {$dailyTable} {$whereSql}",
+            $params
+        )->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        $totalLogins = (int) ($sumRow['total_logins'] ?? 0);
+        $activeServices = (int) ($sumRow['active_services'] ?? 0);
+        $authMethodsCount = (int) ($sumRow['auth_methods_count'] ?? 0);
+        $activeDays = (int) ($sumRow['active_days'] ?? 0);
+
+        $uniqueUsers = 0;
+        if ($hasUsersTable) {
+            $uRow = $db->read(
+                "SELECT COUNT(DISTINCT user_hash) AS cnt FROM {$usersTable} {$whereSql}",
+                $params
+            )->fetch(PDO::FETCH_ASSOC) ?: [];
+            $uniqueUsers = (int) ($uRow['cnt'] ?? 0);
+        }
+
+        // 2. Breakdown by auth method
+        $authRows = $db->read(
+            "SELECT auth_method, SUM(logins) AS logins
+             FROM {$dailyTable} {$whereSql}
+             GROUP BY auth_method
+             ORDER BY logins DESC",
+            $params
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        $usersByAuth = [];
+        if ($hasUsersTable) {
+            $uaRows = $db->read(
+                "SELECT auth_method, COUNT(DISTINCT user_hash) AS cnt
+                 FROM {$usersTable} {$whereSql}
+                 GROUP BY auth_method",
+                $params
+            )->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($uaRows as $row) {
+                $usersByAuth[(string) $row['auth_method']] = (int) $row['cnt'];
+            }
+        }
+
+        $byAuth = [];
+        foreach ($authRows as $row) {
+            $method = (string) $row['auth_method'];
+            $logins = (int) $row['logins'];
+            $byAuth[] = [
+                'auth_method' => $method,
+                'logins' => $logins,
+                'unique_users' => $usersByAuth[$method] ?? 0,
+                'share' => $totalLogins > 0 ? round(($logins / $totalLogins) * 100, 2) : 0.0,
+            ];
+        }
+
+        // 3. Services (paginated when perPage > 0, or all rows when perPage <= 0)
+        $servicesPagination = $this->buildPagination($activeServices, $perPage, $page);
+        $servicesLimitSql = $perPage > 0
+            ? sprintf('LIMIT %d OFFSET %d', $servicesPagination['per_page'], ($servicesPagination['page'] - 1) * $servicesPagination['per_page'])
+            : '';
+
+        $serviceRows = $db->read(
+            "SELECT
+                protocol,
+                sp,
+                MAX(sp_name) AS sp_name,
+                SUM(logins) AS logins
+             FROM {$dailyTable} {$whereSql}
+             GROUP BY protocol, sp
+             ORDER BY logins DESC
+             {$servicesLimitSql}",
+            $params
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        $usersByService = [];
+        if ($hasUsersTable) {
+            $usRows = $db->read(
+                "SELECT protocol, sp, COUNT(DISTINCT user_hash) AS cnt
+                 FROM {$usersTable} {$whereSql}
+                 GROUP BY protocol, sp",
+                $params
+            )->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($usRows as $row) {
+                $usersByService[$row['protocol'] . "\0" . $row['sp']] = (int) $row['cnt'];
+            }
+        }
+
+        $topServices = [];
+        foreach ($serviceRows as $row) {
+            $key = $row['protocol'] . "\0" . $row['sp'];
+            $topServices[] = [
+                'protocol' => (string) $row['protocol'],
+                'sp' => (string) $row['sp'],
+                'sp_name' => isset($row['sp_name']) && is_string($row['sp_name']) && $row['sp_name'] !== ''
+                    ? $row['sp_name']
+                    : null,
+                'logins' => (int) $row['logins'],
+                'unique_users' => $usersByService[$key] ?? 0,
+            ];
+        }
+
+        // 4. Daily trend (paginated when perPage > 0)
+        $dailyPagination = $this->buildPagination($activeDays, $perPage, $page);
+        $dailyLimitSql = $perPage > 0
+            ? sprintf('LIMIT %d OFFSET %d', $dailyPagination['per_page'], ($dailyPagination['page'] - 1) * $dailyPagination['per_page'])
+            : '';
+
+        $trendRows = $db->read(
+            "SELECT
+                day,
+                SUM(logins) AS total_logins,
+                SUM(CASE WHEN protocol = 'saml2' THEN logins ELSE 0 END) AS saml2_logins,
+                SUM(CASE WHEN protocol = 'oidc' THEN logins ELSE 0 END) AS oidc_logins
+             FROM {$dailyTable} {$whereSql}
+             GROUP BY day
+             ORDER BY day DESC
+             {$dailyLimitSql}",
+            $params
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        $dailyTrend = [];
+        foreach ($trendRows as $row) {
+            $dailyTrend[] = [
+                'day' => (string) $row['day'],
+                'total_logins' => (int) $row['total_logins'],
+                'saml2_logins' => (int) $row['saml2_logins'],
+                'oidc_logins' => (int) $row['oidc_logins'],
+            ];
+        }
+
+        // 5. Auth failures
+        $failures = [];
+        $totalFailures = 0;
+        if ($hasFailuresTable) {
+            [$failWhere, $failParams] = $this->buildFilters($since, null, $authMethod);
+            $failRows = $db->read(
+                "SELECT auth_method, reason, SUM(failures) AS failures
+                 FROM {$failuresTable} {$failWhere}
+                 GROUP BY auth_method, reason
+                 ORDER BY failures DESC",
+                $failParams
+            )->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($failRows as $row) {
+                $count = (int) $row['failures'];
+                $totalFailures += $count;
+                $failures[] = [
+                    'auth_method' => (string) $row['auth_method'],
+                    'reason' => (string) $row['reason'],
+                    'failures' => $count,
+                ];
+            }
+        }
+
+        return [
+            'ready' => true,
+            'error' => null,
+            'available_protocols' => array_map('strval', $availableProtocols),
+            'available_auth_methods' => array_map('strval', $availableAuthMethods),
+            'summary' => [
+                'total_logins' => $totalLogins,
+                'unique_users' => $uniqueUsers,
+                'active_services' => $activeServices,
+                'auth_methods_count' => $authMethodsCount,
+                'total_failures' => $totalFailures,
+            ],
+            'by_auth' => $byAuth,
+            'top_services' => $topServices,
+            'services_pagination' => $servicesPagination,
+            'daily_trend' => $dailyTrend,
+            'daily_pagination' => $dailyPagination,
+            'failures' => $failures,
+        ];
+    }
+
+    /**
+     * @return array{page: int, per_page: int, total: int, total_pages: int, from: int, to: int}
+     */
+    private function buildPagination(int $total, int $perPage, int $requestedPage): array
+    {
+        if ($perPage <= 0) {
+            return [
+                'page' => 1,
+                'per_page' => max(1, $total),
+                'total' => $total,
+                'total_pages' => 1,
+                'from' => $total > 0 ? 1 : 0,
+                'to' => $total,
+            ];
+        }
+
+        $safePerPage = max(1, min(1000, $perPage));
+        $totalPages = max(1, (int) ceil($total / $safePerPage));
+        $safePage = max(1, min($totalPages, $requestedPage));
+        $from = $total > 0 ? (($safePage - 1) * $safePerPage) + 1 : 0;
+        $to = $total > 0 ? min($total, $safePage * $safePerPage) : 0;
+
+        return [
+            'page' => $safePage,
+            'per_page' => $safePerPage,
+            'total' => $total,
+            'total_pages' => $totalPages,
+            'from' => $from,
+            'to' => $to,
+        ];
+    }
+
+    private function getDatabase(): Database
+    {
+        if ($this->db !== null) {
+            return $this->db;
+        }
+
+        $this->db = Database::getInstance();
+        return $this->db;
+    }
+
+    private function tableExists(Database $db, string $table): bool
+    {
+        try {
+            $db->read("SELECT 1 FROM {$table} LIMIT 1");
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function buildFilters(?string $since, ?string $protocol, ?string $authMethod): array
+    {
+        $clauses = [];
+        $params = [];
+
+        if ($since !== null) {
+            $clauses[] = 'day >= :since';
+            $params['since'] = $since;
+        }
+
+        if ($protocol !== null && $protocol !== '') {
+            $clauses[] = 'protocol = :protocol';
+            $params['protocol'] = $protocol;
+        }
+
+        if ($authMethod !== null && $authMethod !== '') {
+            $clauses[] = 'auth_method = :auth_method';
+            $params['auth_method'] = $authMethod;
+        }
+
+        $sql = $clauses !== [] ? 'WHERE ' . implode(' AND ', $clauses) : '';
+        return [$sql, $params];
+    }
+}

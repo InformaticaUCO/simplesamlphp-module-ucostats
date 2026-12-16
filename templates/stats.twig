@@ -1,0 +1,320 @@
+{% set pagetitle = 'Usage statistics'|trans %}
+{% extends "base.twig" %}
+
+{% block preload %}
+<link rel="stylesheet" href="{{ asset('css/stats.css', 'ucostats') }}">
+{% endblock %}
+
+{% block content %}
+    {% set baseQuery = 'days=' ~ days ~ '&protocol=' ~ (protocol|url_encode) ~ '&auth=' ~ (authMethod|url_encode) ~ '&per_page=' ~ perPage %}
+
+    <h2>{{ pagetitle }}</h2>
+
+    <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-filters">
+        <input type="hidden" name="tab" value="{{ tab }}">
+
+        <label for="ucostats-days">{{ 'Period'|trans }}:</label>
+        <select id="ucostats-days" name="days">
+            <option value="7" {{ days == 7 ? 'selected' : '' }}>{{ 'Last 7 days'|trans }}</option>
+            <option value="30" {{ days == 30 ? 'selected' : '' }}>{{ 'Last 30 days'|trans }}</option>
+            <option value="90" {{ days == 90 ? 'selected' : '' }}>{{ 'Last 90 days'|trans }}</option>
+            <option value="365" {{ days == 365 ? 'selected' : '' }}>{{ 'Last 365 days'|trans }}</option>
+            <option value="0" {{ days == 0 ? 'selected' : '' }}>{{ 'All time'|trans }}</option>
+        </select>
+
+        <label for="ucostats-protocol">{{ 'Protocol'|trans }}:</label>
+        <select id="ucostats-protocol" name="protocol">
+            <option value="" {{ protocol == '' ? 'selected' : '' }}>{{ 'All'|trans }}</option>
+            {% set protocols = dashboard.available_protocols is not empty ? dashboard.available_protocols : ['saml2', 'oidc'] %}
+            {% for p in protocols %}
+                <option value="{{ p }}" {{ protocol == p ? 'selected' : '' }}>{{ p|upper }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="ucostats-auth">{{ 'Auth method'|trans }}:</label>
+        <select id="ucostats-auth" name="auth">
+            <option value="" {{ authMethod == '' ? 'selected' : '' }}>{{ 'All'|trans }}</option>
+            {% for m in dashboard.available_auth_methods %}
+                <option value="{{ m }}" {{ authMethod == m ? 'selected' : '' }}>{{ m }}</option>
+            {% endfor %}
+        </select>
+
+        <input type="hidden" name="per_page" value="{{ perPage }}">
+
+        <button type="submit" class="pure-button pure-button-primary">{{ 'Apply'|trans }}</button>
+        {% if dashboard.ready %}
+            <a href="{{ exportUrl }}" class="pure-button">{{ 'Export CSV'|trans }}</a>
+        {% endif %}
+    </form>
+
+    {% if dashboard.error is not null %}
+        <div class="message-box error">
+            <strong>{{ 'Database error'|trans }}:</strong> {{ dashboard.error }}
+        </div>
+    {% elseif not dashboard.ready %}
+        <div class="message-box info">
+            {{ 'No statistics have been recorded yet. Tables will be created automatically on the first login event.'|trans }}
+        </div>
+    {% else %}
+        <div class="ucostats-kpis">
+            <div class="ucostats-kpi">
+                <div class="ucostats-kpi-label">{{ 'Total logins'|trans }}</div>
+                <div class="ucostats-kpi-value">{{ dashboard.summary.total_logins }}</div>
+            </div>
+            <div class="ucostats-kpi">
+                <div class="ucostats-kpi-label">{{ 'Unique users'|trans }}</div>
+                <div class="ucostats-kpi-value">{{ dashboard.summary.unique_users }}</div>
+            </div>
+            <div class="ucostats-kpi">
+                <div class="ucostats-kpi-label">{{ 'Active services'|trans }}</div>
+                <div class="ucostats-kpi-value">{{ dashboard.summary.active_services }}</div>
+            </div>
+            <div class="ucostats-kpi">
+                <div class="ucostats-kpi-label">{{ 'Auth methods'|trans }}</div>
+                <div class="ucostats-kpi-value">{{ dashboard.summary.auth_methods_count }}</div>
+            </div>
+            <div class="ucostats-kpi">
+                <div class="ucostats-kpi-label">{{ 'Auth failures'|trans }}</div>
+                <div class="ucostats-kpi-value">{{ dashboard.summary.total_failures }}</div>
+            </div>
+        </div>
+
+        <nav class="ucostats-tabs" aria-label="{{ 'Usage statistics'|trans }}">
+            <a href="{{ statsUrl }}?tab=overview&amp;{{ baseQuery }}" class="ucostats-tab {{ tab == 'overview' ? 'is-active' : '' }}">
+                {{ 'Overview'|trans }}
+            </a>
+            <a href="{{ statsUrl }}?tab=services&amp;{{ baseQuery }}" class="ucostats-tab {{ tab == 'services' ? 'is-active' : '' }}">
+                {{ 'Services'|trans }} <span class="ucostats-tab-count">({{ dashboard.summary.active_services }})</span>
+            </a>
+            <a href="{{ statsUrl }}?tab=daily&amp;{{ baseQuery }}" class="ucostats-tab {{ tab == 'daily' ? 'is-active' : '' }}">
+                {{ 'Daily trend'|trans }}
+            </a>
+            <a href="{{ statsUrl }}?tab=failures&amp;{{ baseQuery }}" class="ucostats-tab {{ tab == 'failures' ? 'is-active' : '' }}">
+                {{ 'Failures'|trans }}
+                {% if dashboard.summary.total_failures > 0 %}
+                    <span class="ucostats-tab-count">({{ dashboard.summary.total_failures }})</span>
+                {% endif %}
+            </a>
+        </nav>
+
+        {% if tab == 'overview' %}
+            <h3>{{ 'Authentication methods'|trans }}</h3>
+            {% if dashboard.by_auth is empty %}
+                <p><em>{{ 'No data in selected period.'|trans }}</em></p>
+            {% else %}
+                <table class="pure-table pure-table-bordered ucostats-table">
+                    <thead>
+                        <tr>
+                            <th>{{ 'Method'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Logins'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Share'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Unique users'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dashboard.by_auth %}
+                            <tr>
+                                <td>
+                                    <a href="{{ statsUrl }}?tab=overview&amp;days={{ days }}&amp;protocol={{ protocol|url_encode }}&amp;auth={{ row.auth_method|url_encode }}&amp;per_page={{ perPage }}">
+                                        <code>{{ row.auth_method }}</code>
+                                    </a>
+                                </td>
+                                <td class="ucostats-num">{{ row.logins }}</td>
+                                <td class="ucostats-num">{{ row.share }}%</td>
+                                <td class="ucostats-num">{{ row.unique_users }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+
+            <div class="ucostats-section-head">
+                <h3>{{ 'Services'|trans }}</h3>
+                {% if dashboard.summary.active_services > dashboard.top_services|length %}
+                    <a href="{{ statsUrl }}?tab=services&amp;{{ baseQuery }}" class="pure-button">
+                        {{ 'View all services'|trans }} ({{ dashboard.summary.active_services }})
+                    </a>
+                {% endif %}
+            </div>
+            {% if dashboard.top_services is empty %}
+                <p><em>{{ 'No data in selected period.'|trans }}</em></p>
+            {% else %}
+                <table class="pure-table pure-table-bordered ucostats-table">
+                    <thead>
+                        <tr>
+                            <th>{{ 'Protocol'|trans }}</th>
+                            <th>{{ 'Service'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Logins'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Unique users'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dashboard.top_services %}
+                            <tr>
+                                <td><span class="ucostats-badge ucostats-badge-{{ row.protocol }}">{{ row.protocol|upper }}</span></td>
+                                <td>
+                                    {% if row.sp_name is not null %}
+                                        <strong>{{ row.sp_name }}</strong><br>
+                                    {% endif %}
+                                    <code class="ucostats-sp-id">{{ row.sp }}</code>
+                                </td>
+                                <td class="ucostats-num">{{ row.logins }}</td>
+                                <td class="ucostats-num">{{ row.unique_users }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+
+        {% elseif tab == 'services' %}
+            {% set pg = dashboard.services_pagination %}
+            {% if dashboard.top_services is empty %}
+                <p><em>{{ 'No data in selected period.'|trans }}</em></p>
+            {% else %}
+                <table class="pure-table pure-table-bordered ucostats-table">
+                    <thead>
+                        <tr>
+                            <th>{{ 'Protocol'|trans }}</th>
+                            <th>{{ 'Service'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Logins'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Unique users'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dashboard.top_services %}
+                            <tr>
+                                <td><span class="ucostats-badge ucostats-badge-{{ row.protocol }}">{{ row.protocol|upper }}</span></td>
+                                <td>
+                                    {% if row.sp_name is not null %}
+                                        <strong>{{ row.sp_name }}</strong><br>
+                                    {% endif %}
+                                    <code class="ucostats-sp-id">{{ row.sp }}</code>
+                                </td>
+                                <td class="ucostats-num">{{ row.logins }}</td>
+                                <td class="ucostats-num">{{ row.unique_users }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+                <div class="ucostats-pagination">
+                    <span class="ucostats-pagination-info">
+                        {{ 'Showing %from%–%to% of %total%'|trans({'%from%': pg.from, '%to%': pg.to, '%total%': pg.total}) }}
+                    </span>
+                    <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-perpage-form">
+                        <input type="hidden" name="tab" value="services">
+                        <input type="hidden" name="days" value="{{ days }}">
+                        <input type="hidden" name="protocol" value="{{ protocol }}">
+                        <input type="hidden" name="auth" value="{{ authMethod }}">
+                        <label for="ucostats-per-page-services">{{ 'Per page'|trans }}:</label>
+                        <select id="ucostats-per-page-services" name="per_page">
+                            {% for opt in perPageOptions %}
+                                <option value="{{ opt }}" {{ perPage == opt ? 'selected' : '' }}>{{ opt }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="pure-button">{{ 'Apply'|trans }}</button>
+                    </form>
+                    <div class="ucostats-pagination-links">
+                        {% if pg.page > 1 %}
+                            <a class="pure-button" href="{{ statsUrl }}?tab=services&amp;{{ baseQuery }}&amp;page={{ pg.page - 1 }}">&larr; {{ 'Previous'|trans }}</a>
+                        {% endif %}
+                        <span class="ucostats-pagination-page">
+                            {{ 'Page %page% of %pages%'|trans({'%page%': pg.page, '%pages%': pg.total_pages}) }}
+                        </span>
+                        {% if pg.page < pg.total_pages %}
+                            <a class="pure-button" href="{{ statsUrl }}?tab=services&amp;{{ baseQuery }}&amp;page={{ pg.page + 1 }}">{{ 'Next'|trans }} &rarr;</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+        {% elseif tab == 'daily' %}
+            {% set pg = dashboard.daily_pagination %}
+            {% if dashboard.daily_trend is empty %}
+                <p><em>{{ 'No data in selected period.'|trans }}</em></p>
+            {% else %}
+                <table class="pure-table pure-table-bordered ucostats-table">
+                    <thead>
+                        <tr>
+                            <th>{{ 'Day (UTC)'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Total'|trans }}</th>
+                            <th class="ucostats-num">SAML2</th>
+                            <th class="ucostats-num">OIDC</th>
+                            <th class="ucostats-bar-col">{{ 'Volume'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dashboard.daily_trend %}
+                            {% set pct = ((row.total_logins / maxDaily) * 100)|round(1) %}
+                            <tr>
+                                <td><code>{{ row.day }}</code></td>
+                                <td class="ucostats-num">{{ row.total_logins }}</td>
+                                <td class="ucostats-num">{{ row.saml2_logins }}</td>
+                                <td class="ucostats-num">{{ row.oidc_logins }}</td>
+                                <td>
+                                    <div class="ucostats-bar-track">
+                                        <div class="ucostats-bar-fill" style="width: {{ pct }}%"></div>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+                <div class="ucostats-pagination">
+                    <span class="ucostats-pagination-info">
+                        {{ 'Showing %from%–%to% of %total%'|trans({'%from%': pg.from, '%to%': pg.to, '%total%': pg.total}) }}
+                    </span>
+                    <form method="get" action="{{ statsUrl }}" class="pure-form ucostats-perpage-form">
+                        <input type="hidden" name="tab" value="daily">
+                        <input type="hidden" name="days" value="{{ days }}">
+                        <input type="hidden" name="protocol" value="{{ protocol }}">
+                        <input type="hidden" name="auth" value="{{ authMethod }}">
+                        <label for="ucostats-per-page-daily">{{ 'Per page'|trans }}:</label>
+                        <select id="ucostats-per-page-daily" name="per_page">
+                            {% for opt in perPageOptions %}
+                                <option value="{{ opt }}" {{ perPage == opt ? 'selected' : '' }}>{{ opt }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="pure-button">{{ 'Apply'|trans }}</button>
+                    </form>
+                    <div class="ucostats-pagination-links">
+                        {% if pg.page > 1 %}
+                            <a class="pure-button" href="{{ statsUrl }}?tab=daily&amp;{{ baseQuery }}&amp;page={{ pg.page - 1 }}">&larr; {{ 'Previous'|trans }}</a>
+                        {% endif %}
+                        <span class="ucostats-pagination-page">
+                            {{ 'Page %page% of %pages%'|trans({'%page%': pg.page, '%pages%': pg.total_pages}) }}
+                        </span>
+                        {% if pg.page < pg.total_pages %}
+                            <a class="pure-button" href="{{ statsUrl }}?tab=daily&amp;{{ baseQuery }}&amp;page={{ pg.page + 1 }}">{{ 'Next'|trans }} &rarr;</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+        {% elseif tab == 'failures' %}
+            {% if dashboard.failures is empty %}
+                <p><em>{{ 'No authentication failures recorded in this period.'|trans }}</em></p>
+            {% else %}
+                <table class="pure-table pure-table-bordered ucostats-table">
+                    <thead>
+                        <tr>
+                            <th>{{ 'Method'|trans }}</th>
+                            <th>{{ 'Reason'|trans }}</th>
+                            <th class="ucostats-num">{{ 'Failures'|trans }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dashboard.failures %}
+                            <tr>
+                                <td><code>{{ row.auth_method }}</code></td>
+                                <td><code>{{ row.reason }}</code></td>
+                                <td class="ucostats-num">{{ row.failures }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+{% endblock %}

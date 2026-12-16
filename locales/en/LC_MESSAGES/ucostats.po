@@ -1,0 +1,128 @@
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Project-Id-Version: ucostats\n"
+"X-Domain: ucostats\n"
+
+msgid "Active services"
+msgstr "Active services"
+
+msgid "All"
+msgstr "All"
+
+msgid "All time"
+msgstr "All time"
+
+msgid "Apply"
+msgstr "Apply"
+
+msgid "Auth failures"
+msgstr "Auth failures"
+
+msgid "Auth method"
+msgstr "Auth method"
+
+msgid "Auth methods"
+msgstr "Auth methods"
+
+msgid "Authentication methods"
+msgstr "Authentication methods"
+
+msgid "Daily trend"
+msgstr "Daily trend"
+
+msgid "Database error"
+msgstr "Database error"
+
+msgid "Day (UTC)"
+msgstr "Day (UTC)"
+
+msgid "Export CSV"
+msgstr "Export CSV"
+
+msgid "Failures"
+msgstr "Failures"
+
+msgid "Last 30 days"
+msgstr "Last 30 days"
+
+msgid "Last 365 days"
+msgstr "Last 365 days"
+
+msgid "Last 7 days"
+msgstr "Last 7 days"
+
+msgid "Last 90 days"
+msgstr "Last 90 days"
+
+msgid "Logins"
+msgstr "Logins"
+
+msgid "Method"
+msgstr "Method"
+
+msgid "Next"
+msgstr "Next"
+
+msgid "No authentication failures recorded in this period."
+msgstr "No authentication failures recorded in this period."
+
+msgid "No data in selected period."
+msgstr "No data in selected period."
+
+msgid "No statistics have been recorded yet. Tables will be created automatically on the first login event."
+msgstr "No statistics have been recorded yet. Tables will be created automatically on the first login event."
+
+msgid "Overview"
+msgstr "Overview"
+
+msgid "Page %page% of %pages%"
+msgstr "Page %page% of %pages%"
+
+msgid "Per page"
+msgstr "Per page"
+
+msgid "Period"
+msgstr "Period"
+
+msgid "Previous"
+msgstr "Previous"
+
+msgid "Protocol"
+msgstr "Protocol"
+
+msgid "Reason"
+msgstr "Reason"
+
+msgid "Service"
+msgstr "Service"
+
+msgid "Services"
+msgstr "Services"
+
+msgid "Share"
+msgstr "Share"
+
+msgid "Showing %from%–%to% of %total%"
+msgstr "Showing %from%–%to% of %total%"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Total logins"
+msgstr "Total logins"
+
+msgid "Unique users"
+msgstr "Unique users"
+
+msgid "Usage statistics"
+msgstr "Usage statistics"
+
+msgid "View all services"
+msgstr "View all services"
+
+msgid "Volume"
+msgstr "Volume"

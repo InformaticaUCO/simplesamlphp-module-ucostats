@@ -1,0 +1,13 @@
+---
+
+ucostats-index:
+  path: /stats
+  defaults:
+    _controller: 'SimpleSAML\Module\ucostats\Controller\StatsController::index'
+  methods: [GET]
+
+ucostats-export-csv:
+  path: /stats/export.csv
+  defaults:
+    _controller: 'SimpleSAML\Module\ucostats\Controller\StatsController::exportCsv'
+  methods: [GET]

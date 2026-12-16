@@ -1,0 +1,177 @@
+.ucostats-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.ucostats-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.ucostats-kpi {
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  background: #fafafa;
+}
+
+.ucostats-kpi-label {
+  font-size: 0.85em;
+  color: #555;
+  margin-bottom: 0.25rem;
+}
+
+.ucostats-kpi-value {
+  font-size: 1.5em;
+  font-weight: 700;
+  color: #222;
+}
+
+.ucostats-kpi-sub {
+  font-size: 0.6em;
+  font-weight: 400;
+  color: #666;
+}
+
+.ucostats-table {
+  width: 100%;
+  margin-bottom: 1.5rem;
+}
+
+.ucostats-table th {
+  text-align: left;
+}
+
+.ucostats-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ucostats-sp-id {
+  font-size: 0.85em;
+  word-break: break-all;
+}
+
+.ucostats-badge {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 3px;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #fff;
+}
+
+.ucostats-badge-saml2 {
+  background: #1565c0;
+}
+
+.ucostats-badge-oidc {
+  background: #2e7d32;
+}
+
+.ucostats-bar-col {
+  width: 28%;
+}
+
+.ucostats-bar-track {
+  background: #ececec;
+  border-radius: 3px;
+  height: 12px;
+  overflow: hidden;
+}
+
+.ucostats-bar-fill {
+  background: #1565c0;
+  height: 100%;
+  min-width: 2px;
+}
+
+.ucostats-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 2px solid #d9d9d9;
+  margin-bottom: 1.25rem;
+}
+
+nav.ucostats-tabs a.ucostats-tab {
+  display: inline-block;
+  padding: 0.55rem 1rem;
+  text-decoration: none;
+  color: #444;
+  background-color: transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 3px 3px 0 0;
+  margin-bottom: -2px;
+  font-weight: 500;
+}
+
+nav.ucostats-tabs a.ucostats-tab:hover,
+nav.ucostats-tabs a.ucostats-tab:focus {
+  padding: 0.55rem 1rem;
+  color: #1565c0;
+  background-color: #f3f6fb;
+  text-decoration: none;
+}
+
+nav.ucostats-tabs a.ucostats-tab.is-active,
+nav.ucostats-tabs a.ucostats-tab.is-active:hover,
+nav.ucostats-tabs a.ucostats-tab.is-active:focus {
+  padding: 0.55rem 1rem;
+  color: #1565c0;
+  background-color: transparent;
+  border-bottom-color: #1565c0;
+  font-weight: 700;
+}
+
+.ucostats-tab-count {
+  font-size: 0.85em;
+  color: #666;
+  font-weight: 400;
+}
+
+.ucostats-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.ucostats-section-head h3 {
+  margin: 0;
+}
+
+.ucostats-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: -0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.ucostats-pagination-info,
+.ucostats-pagination-page {
+  font-size: 0.9em;
+  color: #555;
+}
+
+.ucostats-pagination-links {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ucostats-perpage-form {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}

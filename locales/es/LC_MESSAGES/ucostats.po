@@ -1,0 +1,128 @@
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Project-Id-Version: ucostats\n"
+"X-Domain: ucostats\n"
+
+msgid "Active services"
+msgstr "Servicios activos"
+
+msgid "All"
+msgstr "Todos"
+
+msgid "All time"
+msgstr "Todo el histórico"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Auth failures"
+msgstr "Fallos de autenticación"
+
+msgid "Auth method"
+msgstr "Método de autenticación"
+
+msgid "Auth methods"
+msgstr "Métodos de autenticación"
+
+msgid "Authentication methods"
+msgstr "Métodos de autenticación"
+
+msgid "Daily trend"
+msgstr "Evolución diaria"
+
+msgid "Database error"
+msgstr "Error de base de datos"
+
+msgid "Day (UTC)"
+msgstr "Día (UTC)"
+
+msgid "Export CSV"
+msgstr "Exportar CSV"
+
+msgid "Failures"
+msgstr "Fallos"
+
+msgid "Last 30 days"
+msgstr "Últimos 30 días"
+
+msgid "Last 365 days"
+msgstr "Últimos 365 días"
+
+msgid "Last 7 days"
+msgstr "Últimos 7 días"
+
+msgid "Last 90 days"
+msgstr "Últimos 90 días"
+
+msgid "Logins"
+msgstr "Inicios de sesión"
+
+msgid "Method"
+msgstr "Método"
+
+msgid "Next"
+msgstr "Siguiente"
+
+msgid "No authentication failures recorded in this period."
+msgstr "No se han registrado fallos de autenticación en este periodo."
+
+msgid "No data in selected period."
+msgstr "No hay datos en el periodo seleccionado."
+
+msgid "No statistics have been recorded yet. Tables will be created automatically on the first login event."
+msgstr "Todavía no se han registrado estadísticas. Las tablas se crearán automáticamente con el primer inicio de sesión."
+
+msgid "Overview"
+msgstr "Resumen"
+
+msgid "Page %page% of %pages%"
+msgstr "Página %page% de %pages%"
+
+msgid "Per page"
+msgstr "Por página"
+
+msgid "Period"
+msgstr "Periodo"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "Protocol"
+msgstr "Protocolo"
+
+msgid "Reason"
+msgstr "Motivo"
+
+msgid "Service"
+msgstr "Servicio"
+
+msgid "Services"
+msgstr "Servicios"
+
+msgid "Share"
+msgstr "Cuota"
+
+msgid "Showing %from%–%to% of %total%"
+msgstr "Mostrando %from%–%to% de %total%"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Total logins"
+msgstr "Inicios de sesión totales"
+
+msgid "Unique users"
+msgstr "Usuarios únicos"
+
+msgid "Usage statistics"
+msgstr "Estadísticas de uso"
+
+msgid "View all services"
+msgstr "Ver todos los servicios"
+
+msgid "Volume"
+msgstr "Volumen"

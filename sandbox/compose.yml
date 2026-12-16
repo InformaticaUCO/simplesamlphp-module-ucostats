@@ -1,0 +1,24 @@
+---
+# Added by vendor/bin/sandbox. Provides MariaDB for ucostats SQL aggregation.
+services:
+  sandbox:
+    environment:
+      UCOSTATS_DB_DSN: mysql:host=ucostats-db;dbname=ssp
+      UCOSTATS_DB_USER: ssp
+      UCOSTATS_DB_PASS: ssp
+    depends_on:
+      ucostats-db:
+        condition: service_healthy
+
+  ucostats-db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: ssp
+      MARIADB_USER: ssp
+      MARIADB_PASSWORD: ssp
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
