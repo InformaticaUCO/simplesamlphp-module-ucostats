@@ -120,6 +120,9 @@ final class StatsController
             'sort' => $sort,
         ], static fn(string $v): bool => $v !== ''));
 
+        $t->getLocalization()->addModuleDomain('admin');
+        Translate::addDefaultDomain('admin');
+
         $this->menu->addOption('logout', $this->authUtils->getAdminLogoutURL(), Translate::noop('Log out'));
 
         return $this->menu->insert($t);
