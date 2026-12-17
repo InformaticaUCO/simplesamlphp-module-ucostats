@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\Module\ucostats\Controller;
 
+use Locale;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\Configuration;
 use SimpleSAML\Database;
@@ -13,12 +14,24 @@ use SimpleSAML\Module\ucostats\Controller\StatsController;
 use SimpleSAML\Module\ucostats\Repository\StatsRepository;
 use SimpleSAML\Module\ucostats\Stats\Output\Sql;
 use SimpleSAML\Utils;
+use SimpleSAML\XHTML\Template;
 use Symfony\Component\HttpFoundation\Request;
 
 final class StatsControllerTest extends TestCase
 {
+    private string $defaultLocale;
+
+
+    protected function setUp(): void
+    {
+        $this->defaultLocale = Locale::getDefault();
+        Locale::setDefault('en');
+    }
+
+
     protected function tearDown(): void
     {
+        Locale::setDefault($this->defaultLocale);
         Configuration::clearInternalState();
     }
 
@@ -86,5 +99,44 @@ final class StatsControllerTest extends TestCase
         self::assertStringContainsString("protocol,sp,sp_name,logins,unique_users\n", $body);
         self::assertStringContainsString('https://moodle.example.org/', $body);
         self::assertStringNotContainsString('_client_portal', $body);
+    }
+
+
+    public function testIndexRendersTranslatedAdminMenu(): void
+    {
+        $config = Configuration::loadFromArray([
+            'baseurlpath' => 'https://localhost/simplesaml/',
+            'secretsalt' => 'test-salt',
+            'module.enable' => ['admin' => true, 'ucostats' => true],
+            'language.default' => 'es',
+            'language.available' => ['en', 'es'],
+        ]);
+        Configuration::setPreLoadedConfig($config, 'config.php');
+
+        $db = Database::getInstance(Configuration::loadFromArray([
+            'database.dsn' => 'sqlite::memory:',
+            'database.username' => null,
+            'database.password' => null,
+            'database.persistent' => false,
+        ]));
+
+        $authUtils = $this->createMock(Utils\Auth::class);
+        $authUtils->expects(self::once())->method('requireAdmin');
+        $authUtils->method('getAdminLogoutURL')->willReturn('https://localhost/simplesaml/module.php/admin/logout');
+
+        $controller = new StatsController(
+            $config,
+            $authUtils,
+            new Menu(),
+            new StatsRepository($db, 'ssp_stats_ctrl_es_'),
+        );
+
+        $response = $controller->index(Request::create('/stats', 'GET'));
+
+        self::assertInstanceOf(Template::class, $response);
+        $html = $response->getContents();
+        self::assertStringContainsString('class="pure-g frontpage-menu"', $html);
+        self::assertStringContainsString('>Configuración</a>', $html);
+        self::assertStringContainsString('>Federación</a>', $html);
     }
 }
