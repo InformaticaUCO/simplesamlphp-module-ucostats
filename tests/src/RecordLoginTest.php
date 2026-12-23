@@ -66,4 +66,47 @@ final class RecordLoginTest extends TestCase
         self::assertSame('default-sp', $filter->exposeAuthMethod(['Authority' => 'default-sp']));
         self::assertSame('unknown', $filter->exposeAuthMethod([]));
     }
+
+
+    public function testAppendsMfaSuffixWhenRefedsMfaPresent(): void
+    {
+        $filter = new class (['protocol' => 'saml2', 'hash_salt' => 'test-salt'], null) extends RecordLogin {
+            /**
+             * @param array<string, mixed> $state
+             */
+            public function exposeAuthMethod(array $state): string
+            {
+                return $this->resolveAuthMethod($state);
+            }
+        };
+
+        self::assertSame('ucologin+mfa', $filter->exposeAuthMethod([
+            'Source' => ['auth' => 'ucologin'],
+            'saml:AuthnContextClassRef' => RecordLogin::REFEDS_MFA_CONTEXT,
+        ]));
+        self::assertSame('passkey', $filter->exposeAuthMethod([
+            'Source' => ['auth' => 'passkey'],
+            'saml:AuthnContextClassRef' => RecordLogin::REFEDS_MFA_CONTEXT,
+        ]));
+        self::assertSame('ucologin', $filter->exposeAuthMethod([
+            'Source' => ['auth' => 'ucologin'],
+        ]));
+
+        $disabled = new class (
+            ['protocol' => 'saml2', 'hash_salt' => 'test-salt', 'track_mfa' => false],
+            null,
+        ) extends RecordLogin {
+            /**
+             * @param array<string, mixed> $state
+             */
+            public function exposeAuthMethod(array $state): string
+            {
+                return $this->resolveAuthMethod($state);
+            }
+        };
+        self::assertSame('ucologin', $disabled->exposeAuthMethod([
+            'Source' => ['auth' => 'ucologin'],
+            'saml:AuthnContextClassRef' => RecordLogin::REFEDS_MFA_CONTEXT,
+        ]));
+    }
 }

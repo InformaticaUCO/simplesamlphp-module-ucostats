@@ -45,6 +45,20 @@
       "simplesamlphp/composer-xmlprovider-installer": true,
       "phpstan/extension-installer": true,
       "dealerdirect/phpcodesniffer-composer-installer": true
+    },
+    "audit": {
+      "ignore": {
+        "PKSA-39dn-m1mk-x55w": "Fixed in simplesamlphp/saml2-legacy v4.21.7; waiting for simplesamlphp/simplesamlphp 2.5.7",
+        "PKSA-yw2x-ddss-bvnr": "Waiting for simplesamlphp/saml2 v6.3.7 release"
+      }
+    },
+    "policy": {
+      "advisories": {
+        "ignore-id": {
+          "PKSA-39dn-m1mk-x55w": "Fixed in simplesamlphp/saml2-legacy v4.21.7; waiting for simplesamlphp/simplesamlphp 2.5.7",
+          "PKSA-yw2x-ddss-bvnr": "Waiting for simplesamlphp/saml2 v6.3.7 release"
+        }
+      }
     }
   }
 }

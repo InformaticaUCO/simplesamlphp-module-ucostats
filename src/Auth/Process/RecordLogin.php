@@ -22,6 +22,8 @@ class RecordLogin extends ProcessingFilter
 
     public const string EVENT_FAILURE = 'ucostats:auth_failure';
 
+    public const string REFEDS_MFA_CONTEXT = 'https://refeds.org/profile/mfa';
+
 
     private ?string $protocol = null;
 
@@ -37,6 +39,13 @@ class RecordLogin extends ProcessingFilter
 
     /** @var array<int, string> */
     private array $ignoreSps = [];
+
+    private bool $trackMfa = true;
+
+    private string $mfaSuffix = '+mfa';
+
+    /** @var array<int, string> */
+    private array $mfaNativeMethods = ['passkey'];
 
 
     /**
@@ -78,6 +87,21 @@ class RecordLogin extends ProcessingFilter
         if (isset($config['ignore_sps']) && is_array($config['ignore_sps'])) {
             $this->ignoreSps = array_values(array_filter(
                 $config['ignore_sps'],
+                static fn(mixed $v): bool => is_string($v) && $v !== '',
+            ));
+        }
+
+        if (array_key_exists('track_mfa', $config)) {
+            $this->trackMfa = (bool) $config['track_mfa'];
+        }
+
+        if (isset($config['mfa_suffix']) && is_string($config['mfa_suffix'])) {
+            $this->mfaSuffix = $config['mfa_suffix'];
+        }
+
+        if (isset($config['mfa_native_methods']) && is_array($config['mfa_native_methods'])) {
+            $this->mfaNativeMethods = array_values(array_filter(
+                $config['mfa_native_methods'],
                 static fn(mixed $v): bool => is_string($v) && $v !== '',
             ));
         }
@@ -222,6 +246,7 @@ class RecordLogin extends ProcessingFilter
             $authority = $state['Authority'];
         }
 
+        $method = 'unknown';
         $candidateMultiAuthId = $this->multiauthId ?? $authority;
 
         if ($candidateMultiAuthId !== null && class_exists(MultiAuth::class)) {
@@ -229,18 +254,29 @@ class RecordLogin extends ProcessingFilter
                 $session = Session::getSessionFromRequest();
                 $selected = $session->getData(MultiAuth::SESSION_SOURCE, $candidateMultiAuthId);
                 if (is_string($selected) && $selected !== '') {
-                    return mb_substr($selected, 0, 64);
+                    $method = mb_substr($selected, 0, 64);
                 }
             } catch (Throwable) {
                 // Fall back to state metadata when session is unavailable (e.g. CLI/tests)
             }
         }
 
-        if ($authority !== null) {
-            return mb_substr($authority, 0, 64);
+        if ($method === 'unknown' && $authority !== null) {
+            $method = mb_substr($authority, 0, 64);
         }
 
-        return 'unknown';
+        if (
+            $this->trackMfa
+            && $this->mfaSuffix !== ''
+            && $method !== 'unknown'
+            && ($state['saml:AuthnContextClassRef'] ?? null) === self::REFEDS_MFA_CONTEXT
+            && !in_array($method, $this->mfaNativeMethods, true)
+            && !str_ends_with($method, $this->mfaSuffix)
+        ) {
+            $method = mb_substr($method . $this->mfaSuffix, 0, 64);
+        }
+
+        return $method;
     }
 
 
